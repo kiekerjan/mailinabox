@@ -26,7 +26,6 @@ def get_services():
 	return [
 		{ "name": "Local DNS (unbound)", "port": 53, "public": False, },
 		{ "name": "Dovecot LMTP LDA", "port": 10026, "public": False, },
-		{ "name": "Postgrey", "port": 10023, "public": False, },
 		{ "name": "Spamassassin", "port": 10025, "public": False, },
 		{ "name": "DKIMpy", "port": 8892, "public": False, },
 		{ "name": "OpenDMARC", "port": 8893, "public": False, },
@@ -40,7 +39,7 @@ def get_services():
 		{ "name": "Mail Filters (Sieve/dovecot)", "port": 4190, "public": True, },
 		{ "name": "HTTP Web (nginx)", "port": 80, "public": True, },
 		{ "name": "HTTPS Web (nginx)", "port": 443, "public": True, },
-		{ "name": "DMARC Report Viewer", "port": 12321, "public": False, },
+		{ "name": "DMARC Report Viewer", "port": 12321, "public": False, "health_path": "/health", },
 	]
 
 def run_checks(rounded_values, env, output, pool, domains_to_check=None):
@@ -136,11 +135,29 @@ def check_service(i, service, env):
 	else:
 		output.print_error("%s is not running (port %d)." % (service['name'], service['port']))
 
+	# Some services answer on their port before they are actually usable, so
+	# ask for a health endpoint where the service offers one.
+	if running and service.get("health_path"):
+		if not check_http_health("127.0.0.1", service["port"], service["health_path"]):
+			output.print_error("%s is listening on port %d but its health check failed." % (service['name'], service['port']))
+			running = False
+
 	# Flag if local DNS is not running.
 	if not running and service["port"] == 53 and service["public"] is False:
 		fatal = True
 
 	return (i, running, fatal, output)
+
+
+def check_http_health(ip, port, path):
+	# Ask a service for its health endpoint. True only on HTTP 200.
+	import urllib.request, urllib.error
+	opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+	try:
+		with opener.open("http://%s:%d%s" % (ip, port, path), timeout=5) as response:
+			return response.status == 200
+	except (urllib.error.URLError, OSError):
+		return False
 
 
 # Helper function to make a connection to the service, since we try
@@ -193,6 +210,224 @@ def run_system_checks(rounded_values, env, output):
 	check_smart_status(env, output)
 	check_free_memory(rounded_values, env, output)
 	check_backup(rounded_values, env, output)
+	check_certificate_key_strength(env, output)
+	check_tls_policy_service(env, output)
+	check_ssh_geoip_filter(env, output)
+	check_imapsieve_learning(env, output)
+	check_logs_written(env, output)
+	check_ipset_blacklist(env, output)
+	check_dovecot_config(env, output)
+	check_mail_port_exposure(env, output)
+	check_mail_roundtrip(env, output)
+	check_daily_maintenance(env, output)
+
+def _cmd(*cmd, timeout=30):
+	import subprocess
+	try:
+		p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+			env={"PATH": "/sbin:/bin:/usr/sbin:/usr/bin", "LC_ALL": "C"})
+		return p.returncode, (p.stdout or "") + (p.stderr or "")
+	except FileNotFoundError:
+		return 127, f"{cmd[0]}: not found"
+	except subprocess.TimeoutExpired:
+		return 124, f"{cmd[0]}: timed out"
+
+def check_tls_policy_service(env, output):
+	problems = []
+	if not os.path.exists("/usr/bin/postfix-tlspol"):
+		problems.append("the postfix-tlspol binary is missing")
+	_rc, state = _cmd("systemctl", "is-active", "postfix-tlspol.service")
+	state = (state.strip().splitlines() or ["unknown"])[0]
+	if state != "active":
+		problems.append(f"the service is {state}")
+	if not try_connect("127.0.0.1", 8642):
+		problems.append("nothing answers on 127.0.0.1:8642")
+	_rc, maps = _cmd("postconf", "-h", "smtp_tls_policy_maps")
+	if "8642" not in maps:
+		problems.append(f"smtp_tls_policy_maps is '{maps.strip()}'")
+	if problems:
+		output.print_error("The outbound TLS policy service (postfix-tlspol) is not working, so outbound mail may be deferred: "
+			+ "; ".join(problems) + ".")
+	else:
+		output.print_ok("The outbound TLS policy service (postfix-tlspol) is running.")
+
+def check_ssh_geoip_filter(env, output):
+	problems = []
+	try:
+		with open("/etc/hosts.deny", encoding="utf-8") as f:
+			if "sshd: ALL" not in f.read():
+				problems.append("/etc/hosts.deny has no 'sshd: ALL' line")
+		with open("/etc/hosts.allow", encoding="utf-8") as f:
+			if "geoipfilter.sh" not in f.read():
+				problems.append("/etc/hosts.allow does not call geoipfilter.sh")
+	except OSError as e:
+		problems.append(str(e))
+	binary = "/usr/lib/openssh/sshd-session" if os.path.exists("/usr/lib/openssh/sshd-session") else "/usr/sbin/sshd"
+	_rc, out = _cmd("ldd", binary)
+	if "libwrap" not in out:
+		problems.append(f"{binary} is not linked against libwrap, so hosts.allow is ignored")
+	if problems:
+		output.print_error("The SSH geo-filter is not active: " + "; ".join(problems) + ".")
+	else:
+		output.print_ok("The SSH geo-filter is active.")
+
+def check_imapsieve_learning(env, output):
+	problems = []
+	for f in ("/usr/lib/dovecot/sieve/report-spam.sieve", "/usr/lib/dovecot/sieve/report-ham.sieve"):
+		if not os.path.isfile(f):
+			problems.append(f"{f} is missing")
+		elif not os.path.isfile(f.replace(".sieve", ".svbin")):
+			problems.append(f"{os.path.basename(f)} is not compiled")
+	for f in ("/usr/lib/dovecot/sieve-pipe/sa-learn-spam.sh", "/usr/lib/dovecot/sieve-pipe/sa-learn-ham.sh"):
+		if not os.access(f, os.X_OK):
+			problems.append(f"{f} is not executable")
+	if problems:
+		output.print_error("Spam/ham learning from moving mail in and out of Spam is broken: " + "; ".join(problems) + ".")
+	else:
+		output.print_ok("Spam/ham learning scripts are in place.")
+
+def check_logs_written(env, output):
+	import time
+	problems = []
+	for f in ("/var/log/mail.log", "/var/log/syslog"):
+		if not os.path.exists(f):
+			problems.append(f"{f} is missing")
+		elif time.time() - os.stat(f).st_mtime > 86400:
+			problems.append(f"{f} has not been written in over 24 hours")
+	if problems:
+		output.print_error("System logging is not working, so fail2ban and the mail reports may be blind: " + "; ".join(problems) + ".")
+	else:
+		output.print_ok("Mail and system logs are being written.")
+
+def check_ipset_blacklist(env, output):
+	rc, out = _cmd("ipset", "list", "-n")
+	if rc != 0:
+		output.print_error("The IP blacklist can't be listed: ipset failed.")
+	elif not out.split():
+		output.print_warning("No IP blacklist is loaded (ipset has no sets).")
+	else:
+		output.print_ok("The IP blacklist is loaded.")
+
+def check_dovecot_config(env, output):
+	rc, out = _cmd("doveconf", "-n")
+	if rc != 0:
+		output.print_error("The Dovecot configuration does not parse: " + (out.strip().splitlines() or ["doveconf failed"])[-1])
+		return
+	warns = [l.strip() for l in out.splitlines() if "Warning" in l or "Deprecated" in l]
+	if warns:
+		output.print_warning("The Dovecot configuration has warnings: " + warns[0])
+	else:
+		output.print_ok("The Dovecot configuration parses without warnings.")
+
+def check_mail_port_exposure(env, output):
+	listening = {(c.laddr.ip, c.laddr.port) for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN}
+	problems = []
+	exposed = sorted(ip for ip, port in listening if port == 143 and ip not in ("127.0.0.1", "::1"))
+	if exposed:
+		problems.append("unencrypted IMAP (143) listens on " + ", ".join(exposed))
+	if not any(port == 143 and ip == "127.0.0.1" for ip, port in listening):
+		problems.append("IMAP is not listening on 127.0.0.1:143, which Nextcloud needs")
+	pop3 = sorted({port for _ip, port in listening if port in (110, 995)})
+	if pop3:
+		problems.append("POP3 is listening on port " + ", ".join(map(str, pop3)))
+	if problems:
+		output.print_error("Mail ports are not set up as expected: " + "; ".join(problems) + ".")
+	else:
+		output.print_ok("Unencrypted IMAP is not exposed and POP3 is off.")
+
+def report_result_file(output, path, what, show_detail, log=None):
+	import json, time
+	try:
+		with open(path, encoding='utf-8') as f:
+			st = json.load(f)
+	except FileNotFoundError:
+		output.print_warning(f"The {what} has not run yet.")
+		return
+	except (OSError, ValueError) as e:
+		output.print_error(f"The {what} result can't be read: {e}")
+		return
+	if time.time() - st.get('finished', 0) > 26 * 3600:
+		output.print_error(f"The {what} hasn't completed in over 26 hours.")
+	elif st.get('failed'):
+		output.print_error(f"The {what} failed:")
+		for r in st.get('results', []):
+			if not r['ok']:
+				output.print_line(f"{r['check']}: {r['detail']}" if show_detail and r.get('detail') else r['check'])
+		if any(f.startswith('test run crashed') for f in st['failed']):
+			output.print_line("the test run crashed")
+		if log:
+			output.print_line(f"Details: {log}")
+	else:
+		output.print_ok(f"The {what} passed.")
+
+def check_mail_roundtrip(env, output):
+	report_result_file(output, '/var/lib/mailinabox/mail_roundtrip.json', "nightly mail round-trip test",
+		show_detail=False, log="/var/log/mailinabox-mail-roundtrip.log")
+
+def check_daily_maintenance(env, output):
+	report_result_file(output, '/var/lib/mailinabox/daily_checks.json', "daily maintenance check", show_detail=True)
+
+def check_certificate_key_strength(env, output):
+	# NCSC 3.3.2 grades the leaf and every intermediate. Let's Encrypt signs RSA
+	# certificates with an RSA-2048 intermediate, so an RSA key cannot clear it.
+	from ssl_certificates import load_cert_chain, load_pem
+	from cryptography.hazmat.primitives.asymmetric import rsa, ec, ed25519, ed448
+
+	fn = os.path.join(env['STORAGE_ROOT'], 'ssl', 'ssl_certificate.pem')
+	try:
+		chain = [load_pem(pem) for pem in load_cert_chain(fn)]
+	except Exception as e:
+		output.print_error(f"The certificate chain at {fn} could not be read: {e}")
+		return
+
+	if not chain:
+		output.print_error(f"No certificates were found in {fn}.")
+		return
+
+	weak = []
+	summary = []
+	for i, cert in enumerate(chain):
+		pub = cert.public_key()
+		if isinstance(pub, rsa.RSAPublicKey):
+			desc = "RSA %d" % pub.key_size
+			ok = pub.key_size >= 3072
+		elif isinstance(pub, ec.EllipticCurvePublicKey):
+			desc = "ECDSA " + pub.curve.name
+			ok = pub.curve.name in {"secp256r1", "secp384r1", "secp521r1"}
+		elif isinstance(pub, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)):
+			desc = type(pub).__name__.replace("PublicKey", "")
+			ok = True
+		else:
+			desc = type(pub).__name__
+			ok = False
+		label = "certificate" if i == 0 else "intermediate"
+		summary.append(label + " " + desc)
+		if not ok:
+			weak.append(f"{label} ({cert.subject.rfc4514_string()}) uses {desc}")
+
+	if not weak:
+		output.print_ok("Certificate keys are strong ({}).".format(", ".join(summary)))
+		return
+
+	output.print_warning("Weak key material in the certificate chain: " + "; ".join(weak)
+		+ ". RSA below 3072 bits is being phased out. Let's Encrypt signs RSA certificates"
+		" with an RSA-2048 intermediate, so the only way to clear this is a key on an"
+		" elliptic curve, which is issued from their ECDSA intermediate.")
+	output.print_line("")
+	output.print_line("Rotate the key in stages. The DANE TLSA record for this box is a hash of"
+		" this key, so replacing it in one step makes senders that validate DANE reject your"
+		" mail until DNS has caught up.")
+	output.print_line("1. Set 'dns: ttl: short' in " + os.path.join(env['STORAGE_ROOT'], 'settings.yaml')
+		+ " and run 'management/dns_update.py'. Wait out the previous TTL of one day.")
+	output.print_line("2. openssl ecparam -name prime256v1 -genkey -noout -out /root/new_key.pem")
+	output.print_line("3. Add a custom DNS record '3 1 1 <hash>' of type TLSA for _25._tcp."
+		+ env['PRIMARY_HOSTNAME'] + " next to the existing one, keeping both. Get <hash> from:"
+		" openssl pkey -in /root/new_key.pem -pubout -outform DER | openssl dgst -sha256")
+	output.print_line("4. After the short TTL has passed, move the new key to "
+		+ os.path.join(env['STORAGE_ROOT'], 'ssl', 'ssl_private_key.pem')
+		+ ", provision certificates again from the control panel, and run 'management/dns_update.py'.")
+	output.print_line("5. Once mail is flowing, delete the extra TLSA record and remove the 'ttl' setting.")
+
 
 def check_ufw(env, output):
 	if not os.path.isfile('/usr/sbin/ufw'):
@@ -366,7 +601,7 @@ def run_network_checks(env, output):
 	# Stop if we cannot make an outbound connection on port 25. Many residential
 	# networks block outbound port 25 to prevent their network from sending spam.
 	# See if we can reach one of Google's MTAs with a 5-second timeout.
-	ret = subprocess.run("/usr/bin/nc -z -w5 aspmx.l.google.com 25", shell=True, capture_output=True)
+	ret = subprocess.run("/usr/bin/nc -z -w5 -4 aspmx.l.google.com 25", shell=True, capture_output=True)
 	if ret.returncode == 0:
 		output.print_ok("Outbound mail (SMTP port 25) is not blocked.")
 	else:
@@ -374,6 +609,15 @@ def run_network_checks(env, output):
 			will not be able to send any mail. Many residential networks block port 25 to prevent hijacked
 			machines from being able to send spam. A quick connection test to Google's mail server on port 25
 			failed.""")
+
+	if env.get("PUBLIC_IPV6"):
+		ret = subprocess.run("/usr/bin/nc -z -w5 -6 aspmx.l.google.com 25", shell=True, capture_output=True)
+		if ret.returncode == 0:
+			output.print_ok("Outbound mail over IPv6 (SMTP port 25) is not blocked.")
+		else:
+			output.print_warning("""Outbound mail over IPv6 (SMTP port 25) seems to be blocked: a connection test to
+				Google's mail server over IPv6 failed. Mail still goes out over IPv4, but Postfix picks IPv4 or IPv6 at random,
+				so deliveries to mail servers with an IPv6 address may wait for a connection timeout before falling back.""")
 
 	# Stop if the IPv4 address is listed in the ZEN Spamhaus Block List.
 	# The user might have ended up on an IP address that was previously in use
@@ -567,6 +811,16 @@ def check_primary_hostname_dns(domain, env, output, dns_domains, dns_zonefiles):
 			registrar as having the IP address {}. They currently report addresses of {}. It may take several hours for
 			public DNS to update after a change.""".format(env['PRIMARY_HOSTNAME'], env['PRIMARY_HOSTNAME'], env['PUBLIC_IP'], ns_ips))
 
+	if env.get("PUBLIC_IPV6") and ns_ips == env['PUBLIC_IP'] + '/' + env['PUBLIC_IP']:
+		want6 = normalize_ip(env['PUBLIC_IPV6'])
+		ns_ips6 = query_dns("ns1." + domain, "AAAA") + '/' + query_dns("ns2." + domain, "AAAA")
+		if ns_ips6 == want6 + '/' + want6:
+			output.print_ok("Nameserver IPv6 glue records are correct at registrar. [ns1/ns2.{} ↦ {}]".format(env['PRIMARY_HOSTNAME'], want6))
+		else:
+			output.print_error("""Nameserver IPv6 glue records are incorrect. The ns1.{} and ns2.{} nameservers must be configured at your
+				domain name registrar as having the IPv6 address {}. They currently report addresses of {}. It may take several hours for
+				public DNS to update after a change.""".format(env['PRIMARY_HOSTNAME'], env['PRIMARY_HOSTNAME'], want6, ns_ips6))
+
 	# Check that PRIMARY_HOSTNAME resolves to PUBLIC_IP[V6] in public DNS.
 	ipv6 = query_dns(domain, "AAAA") if env.get("PUBLIC_IPV6") else None
 	if ip == env['PUBLIC_IP'] and not (ipv6 and env['PUBLIC_IPV6'] and ipv6 != normalize_ip(env['PUBLIC_IPV6'])):
@@ -644,7 +898,7 @@ def check_dns_zone(domain, env, output, dns_zonefiles):
 	# Take hidden master dns into account, the mail-in-a-box is not known as nameserver in that case
 	config = load_settings(env)
 
-	if config.get("dns", {}).get("hiddenmaster", False) and len(secondary_ns) > 1:
+	if (config.get("dns") or {}).get("hiddenmaster", False) and len(secondary_ns) > 1:
 		correct_ns = "; ".join(sorted(secondary_ns))
 
 	ip = query_dns(domain, "A")
@@ -882,7 +1136,7 @@ def check_mail_domain(domain, env, output):
 			config = load_settings(env)
 			if policy[1].get("mx") == [env['PRIMARY_HOSTNAME']] and policy[1].get("mode") == "enforce": # policy[0] is the policyid
 				output.print_ok("MTA-STS policy is present.")
-			elif policy[1].get("mx") == [env['PRIMARY_HOSTNAME']] and policy[1].get("mode") == "testing" and config.get("dns", {}).get("ttl", "default") == "short":
+			elif policy[1].get("mx") == [env['PRIMARY_HOSTNAME']] and policy[1].get("mode") == "testing" and (config.get("dns") or {}).get("ttl", "default") == "short":
 				output.print_warning("MTA-STS policy is present, set to testing. See Custom DNS to disable testing mode: remove checkmark for Enable short TTL.")
 			else:
 				output.print_error(f"MTA-STS policy is present but has unexpected settings. [{policy[1]}]")

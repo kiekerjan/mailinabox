@@ -142,6 +142,12 @@ function ufw_allow {
 	fi
 }
 
+function ufw_delete {
+	if [ -z "${DISABLE_FIREWALL:-}" ]; then
+		ufw delete allow "$1" > /dev/null 2>&1 || true
+	fi
+}
+
 function ufw_limit {
 	if [ -z "${DISABLE_FIREWALL:-}" ]; then
 		# ufw has completely unhelpful output
@@ -191,14 +197,19 @@ function wget_verify {
 	HASH=$2
 	DEST=$3
 	CHECKSUM="$HASH  $DEST"
+	if [ ${#HASH} -eq 64 ]; then
+		HASH_CMD=sha256sum
+	else
+		HASH_CMD=sha1sum
+	fi
 	rm -f "$DEST"
 	hide_output wget -O "$DEST" "$URL"
 	
-	if ! echo "$CHECKSUM" | sha1sum --check --strict > /dev/null; then
+	if ! echo "$CHECKSUM" | "$HASH_CMD" --check --strict > /dev/null; then
 		echo "------------------------------------------------------------"
 		echo "Download of $URL did not match expected checksum."
 		echo "Found:"
-		sha1sum "$DEST"
+		"$HASH_CMD" "$DEST"
 		echo
 		echo "Expected:"
 		echo "$CHECKSUM"
@@ -215,14 +226,19 @@ function wget_verify_log_progress {
 	HASH=$2
 	DEST=$3
 	CHECKSUM="$HASH  $DEST"
+	if [ ${#HASH} -eq 64 ]; then
+		HASH_CMD=sha256sum
+	else
+		HASH_CMD=sha1sum
+	fi
 	rm -f "$DEST"
 	wget -q --show-progress --progress=dot:giga -O "$DEST" "$URL"
 	
-	if ! echo "$CHECKSUM" | sha1sum --check --strict > /dev/null; then
+	if ! echo "$CHECKSUM" | "$HASH_CMD" --check --strict > /dev/null; then
 		echo "------------------------------------------------------------"
 		echo "Download of $URL did not match expected checksum."
 		echo "Found:"
-		sha1sum "$DEST"
+		"$HASH_CMD" "$DEST"
 		echo
 		echo "Expected:"
 		echo "$CHECKSUM"
@@ -241,12 +257,12 @@ function git_clone {
 	TREEISH=$2
 	SUBDIR=$3
 	TARGETPATH=$4
-	TMPPATH=/tmp/git-clone-$$
-	rm -rf $TMPPATH "$TARGETPATH"
-	git clone -q "$REPO" $TMPPATH || exit 1
-	(cd $TMPPATH; git checkout -q "$TREEISH";) || exit 1
-	mv $TMPPATH/"$SUBDIR" "$TARGETPATH"
-	rm -rf $TMPPATH
+	TMPPATH=$(mktemp -d) || exit 1
+	rm -rf "$TARGETPATH"
+	git clone -q "$REPO" "$TMPPATH/repo" || exit 1
+	(cd "$TMPPATH/repo"; git checkout -q "$TREEISH";) || exit 1
+	mv "$TMPPATH/repo/$SUBDIR" "$TARGETPATH"
+	rm -rf "$TMPPATH"
 }
 
 function get_miab_setting {

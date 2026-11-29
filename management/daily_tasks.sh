@@ -17,7 +17,7 @@ source setup/functions.sh
 if [ "$(date "+%u")" -eq 1 ]; then
     management/mail_log.py -t week -r -s -l -g -b | management/email_administrator.py "Mail-in-a-Box Usage Report"
 
-    /usr/sbin/pflogsumm -u 5 -h 5 --problems_first /var/log/mail.log.1 | management/email_administrator.py "Postfix log analysis summary"
+    /usr/bin/pflogsumm -u 5 -h 5 --problems-first /var/log/mail.log.1 | management/email_administrator.py "Postfix log analysis summary"
 fi
 
 # Take a backup (ignoring informational output from duplicity for some backends).
@@ -34,6 +34,9 @@ hide_output apt-get -qq -y upgrade
 
 # Daily maintenance tasks
 management/daily_maintenance.py
+
+# End-to-end mail test after the upgrade above; status_checks below reports the result.
+management/mail_roundtrip.py > /var/log/mailinabox-mail-roundtrip.log 2>&1
 
 # Run status checks and email the administrator if anything changed.
 management/status_checks.py --show-changes  2>&1 | management/email_administrator.py "Status Checks Change Notice"

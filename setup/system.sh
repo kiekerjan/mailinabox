@@ -109,10 +109,6 @@ fi
 # come from there and minimal Ubuntu installs may have it turned off.
 hide_output add-apt-repository -y universe
 
-# Stock PHP is now 8.3, but we're transitioning through 8.0 because
-# of Nextcloud.
-hide_output add-apt-repository --y ppa:ondrej/php
-
 # ### Minimize installations
 cat > /etc/apt/apt.conf.d/90norecommends <<EOF;
 APT::Install-Recommends "false";
@@ -122,12 +118,10 @@ EOF
 # ### Update Packages
 
 # Update system packages to make sure we have the latest upstream versions
-# of things from Ubuntu, as well as the directory of packages provide by the
-# PPAs so we can install those packages later.
-# --allow-releaseinfo-change is added because ppa:ondrej/php changed its Label.
+# of things from Ubuntu.
 
 echo "Updating system packages..."
-hide_output apt-get update --allow-releaseinfo-change
+hide_output apt-get update
 apt_get_quiet upgrade
 
 # Old kernels pile up over time and take up a lot of disk space, and because of Mail-in-a-Box
@@ -145,7 +139,7 @@ apt_get_quiet autoremove
 #	         ldns-keygen).
 # * unattended-upgrades: Apt tool to install security updates automatically.
 # * cron: Runs background processes periodically.
-# * ntp: keeps the system time correct
+# * chrony: keeps the system time correct
 # * fail2ban: scans log files for repeated failed login attempts and blocks the remote IP at the firewall
 # * netcat-openbsd: `nc` command line networking tool
 # * git: we install some things directly from github
@@ -158,7 +152,12 @@ echo "Installing system packages..."
 apt_install python3 python3-dev python3-pip python3-setuptools \
 	netcat-openbsd wget curl git sudo coreutils bc \
 	haveged pollinate openssh-client unzip \
-	unattended-upgrades cron ntp fail2ban rsyslog file
+	unattended-upgrades cron chrony fail2ban rsyslog file
+
+# chrony declares Provides/Conflicts/Replaces: time-daemon, so apt removes
+# systemd-timesyncd when it is installed. Ubuntu 26.04 ships an NTS-secured
+# default source list in /etc/chrony/conf.d/ubuntu-nts.conf.
+hide_output systemctl enable --now chrony
 
 # ### Suppress Upgrade Prompts
 # When Ubuntu 20 comes out, we don't want users to be prompted to upgrade,
@@ -170,34 +169,23 @@ fi
 
 # ### Set the system timezone
 #
-# Some systems are missing /etc/timezone, which we cat into the configs for
-# Z-Push and ownCloud, so we need to set it to something. Daily cron tasks
-# like the system backup are run at a time tied to the system timezone, so
-# letting the user choose will help us identify the right time to do those
-# things (i.e. late at night in whatever timezone the user actually lives
-# in).
+# Daily cron tasks like the system backup run at a time tied to the system
+# timezone, so letting the user choose helps us pick a sensible hour.
 #
-# However, changing the timezone once it is set seems to confuse fail2ban
-# and requires restarting fail2ban (done below in the fail2ban
-# section) and syslog (see #328). There might be other issues, and it's
-# not likely the user will want to change this, so we only ask on first
-# setup.
-if [ -z "${NONINTERACTIVE:-}" ]; then
-	if [ ! -f /etc/timezone ] || [ -n "${FIRST_TIME_SETUP:-}" ]; then
-		# If the file is missing or this is the user's first time running
-		# Mail-in-a-Box setup, run the interactive timezone configuration
-		# tool.
+# Changing the timezone once it is set confuses fail2ban and syslog (see #328),
+# so we only ask on first setup.
+#
+# tzdata on 26.04 deletes /etc/timezone ("Removing now unused /etc/timezone"),
+# so it can no longer be used to detect whether a timezone has been chosen,
+# nor read back. timedatectl is the source of truth now.
+if [ -n "${FIRST_TIME_SETUP:-}" ]; then
+	if [ -z "${NONINTERACTIVE:-}" ]; then
 		dpkg-reconfigure tzdata
-		restart_service rsyslog
-	fi
-else
-	# This is a non-interactive setup so we can't ask the user.
-	# If /etc/timezone is missing, set it to UTC.
-	if [ ! -f /etc/timezone ]; then
+	else
 		echo "Setting timezone to UTC."
-		echo "Etc/UTC" > /etc/timezone
-		restart_service rsyslog
+		hide_output timedatectl set-timezone Etc/UTC
 	fi
+	restart_service rsyslog
 fi
 
 # ### Seed /dev/urandom
@@ -205,7 +193,7 @@ fi
 # /dev/urandom is used by various components for generating random bytes for
 # encryption keys and passwords:
 #
-# * TLS private key (see `ssl.sh`, which calls `openssl genrsa`)
+# * TLS private key (see `ssl.sh`, which calls `openssl ecparam`)
 # * DNSSEC signing keys (see `dns.sh`)
 # * our management server's API key (via Python's os.urandom method)
 # * Roundcube's SECRET_KEY (`webmail.sh`)
@@ -218,9 +206,8 @@ fi
 # to worry about /dev/urandom being seeded properly (which is also an issue
 # for /dev/random), but after that /dev/urandom is superior to /dev/random
 # because it's faster and doesn't block indefinitely to wait for hardware
-# entropy. Note that `openssl genrsa` even uses `/dev/urandom`, and if it's
-# good enough for generating an RSA private key, it's good enough for anything
-# else we may need.
+# entropy. Note that `openssl` even uses `/dev/urandom` for key generation, and
+# if it's good enough for that, it's good enough for anything else we may need.
 #
 # Now about that seeding issue....
 #
@@ -250,9 +237,12 @@ dd if=/dev/random of=/dev/urandom bs=1 count=32 2> /dev/null
 
 # This is supposedly sufficient. But because we're not sure if hardware entropy
 # is really any good on virtualized systems, we'll also seed from Ubuntu's
-# pollinate servers:
-
-pollinate  -q -r
+# pollinate servers.
+if [ -x /usr/bin/pollinate ]; then
+	if ! sudo -u pollinate /usr/bin/pollinate -q -r; then
+		echo "Note: could not seed from Ubuntu's entropy servers; continuing."
+	fi
+fi
 
 # Between these two, we really ought to be all set.
 
@@ -481,26 +471,35 @@ fi
 #
 # certbot installs EFF's certbot which we use to
 # provision free TLS certificates.
-apt_install duplicity python3-pip virtualenv certbot rsync
-
-# b2sdk is used for backblaze backups.
-# boto3 is used for amazon aws backups.
-# Both are installed outside the pipenv, so they can be used by duplicity
-hide_output pip3 install --break-system-packages --upgrade b2sdk boto3
+#
+# b2sdk is used for backblaze backups, boto3 for amazon aws backups. Both
+# must live outside the virtualenv so duplicity can import them; under
+# PEP 668 we take the distro packages rather than writing to system python.
+apt_install duplicity python3-gnupg python3-pip virtualenv certbot rsync \
+	python3-b2sdk python3-boto3
 
 # Create a virtualenv for the installation of Python 3 packages
 # used by the management daemon.
 inst_dir=/usr/local/lib/mailinabox
 mkdir -p $inst_dir
 venv=$inst_dir/env
-if [ ! -d $venv ]; then
-        # A bug specific to Ubuntu 22.04 and Python 3.10 requires
-        # forcing a virtualenv directory layout option (see #2335
-        # and https://github.com/pypa/virtualenv/pull/2415). In
-        # our issue, reportedly installing python3-distutils didn't
-        # fix the problem.)
-        export DEB_PYTHON_INSTALL_LAYOUT='deb'
-        hide_output virtualenv -ppython3 $venv
+
+# Validate the existing venv, if any: pip must work AND the interpreter
+# must match the current system python (stale envs from older installs
+# point at removed interpreters and break at runtime, not at setup).
+env_valid=0
+if [ -x "$venv/bin/pip" ] && "$venv/bin/pip" --version >/dev/null 2>&1; then
+    venv_py=$("$venv/bin/python" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")' 2>/dev/null)
+    sys_py=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+    if [ "$venv_py" = "$sys_py" ]; then
+        env_valid=1
+    fi
+fi
+
+if [ "$env_valid" != 1 ]; then
+    echo "Recreating Python virtualenv at $venv (missing, broken, or stale interpreter)..."
+    rm -rf "$venv"
+    hide_output virtualenv -ppython3 "$venv"
 fi
 
 # Upgrade pip because the Ubuntu-packaged version is out of date.

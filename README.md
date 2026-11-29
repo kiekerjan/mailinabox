@@ -5,7 +5,7 @@ This is not the original Mail-in-a-Box. See https://github.com/mail-in-a-box/mai
 I made a number of modifications to the original Mail-in-a-Box, some to fix bugs, some to ease maintenance for my personal installation, to learn and to be used as a staging area for adding functionality before submitting it upstream.
 
 Functionality changes and additions
-* Use Ubuntu 24.04
+* Use Ubuntu 26.04
 * Use PHP 8.5
 * Add geoipblocking on the admin web console  
   This applies geoip filtering on acces to the admin panel of the box. Order of filtering: block continents that are not allowed, block countries that are not allowed, allow countries that are allowed (overriding continent filtering). Edit /etc/nginx/conf.d/10-geoblock.conf to configure.
@@ -16,17 +16,17 @@ Functionality changes and additions
   enable postfix filters, lengthen bantime and findtime
 * Add fail2ban jails for both above mentioned geoipblocking filters
 * Add fail2ban filters for web scanners and badbots
-* Add xapian full text searching to dovecot (from https://github.com/grosjo/fts-xapian)
+* Add full text searching to dovecot using flatcurve
 * Add rkhunter for malware scanning
 * Configure domain names for which only www will be hosted  
   Edit settings.yaml under the user-data folder to configure. The box will handle incoming traffic asking for these domain names. The DNS entries are entered in an external DNS provider!
 * If you want this box to handle the DNS entries, that's also possible.
   Edit settings.yaml under the user-data folder to configure.
 * Add some munin plugins
-* Update nextcloud to 33.0.5
+* Update nextcloud to 34
   And updated calendar and contacts apps
 * Add nextcloud notes app
-* Update roundcube to 1.6.16
+* Update roundcube to 1.7
 * Add roundcube context menu plugin
 * Add roundcube two factor authentication plugin
 * Option to use shorter TTL values in the DNS server  
@@ -98,7 +98,7 @@ Additionally, this project has a [Code of Conduct](CODE_OF_CONDUCT.md), which su
 In The Box
 ----------
 
-Mail-in-a-Box turns a fresh Ubuntu 24.04 LTS 64-bit machine into a working mail server by installing and configuring various components.
+Mail-in-a-Box turns a fresh Ubuntu 26.04 LTS 64-bit machine into a working mail server by installing and configuring various components.
 
 It is a one-click email appliance. There are no user-configurable setup options. It "just works."
 
@@ -106,7 +106,7 @@ The components installed are:
 
 * SMTP ([postfix](http://www.postfix.org/)), IMAP ([Dovecot](http://dovecot.org/)), and CardDAV/CalDAV ([Nextcloud](https://nextcloud.com/)) servers
 * Webmail ([Roundcube](http://roundcube.net/)), mail filter rules (thanks to Roundcube and Dovecot), and email client autoconfig settings (served by [nginx](http://nginx.org/))
-* Spam filtering ([spamassassin](https://spamassassin.apache.org/)) and greylisting ([postgrey](http://postgrey.schweikert.ch/))
+* Spam filtering ([spamassassin](https://spamassassin.apache.org/))
 * DNS ([nsd4](https://www.nlnetlabs.nl/projects/nsd/)) with [SPF](https://en.wikipedia.org/wiki/Sender_Policy_Framework), DKIM ([DKIMPy](https://launchpad.net/dkimpy-milter)), [DMARC](https://en.wikipedia.org/wiki/DMARC), [DNSSEC](https://en.wikipedia.org/wiki/DNSSEC), [DANE TLSA](https://en.wikipedia.org/wiki/DNS-based_Authentication_of_Named_Entities), [MTA-STS](https://tools.ietf.org/html/rfc8461), and [SSHFP](https://tools.ietf.org/html/rfc4255) policy records automatically set
 * TLS certificates are automatically provisioned using [Let's Encrypt](https://letsencrypt.org/) for protecting https and all of the other services on the box
 * Backups ([duplicity](http://duplicity.nongnu.org/)), firewall ([ufw](https://launchpad.net/ufw)), intrusion protection ([fail2ban](http://www.fail2ban.org/wiki/index.php/Main_Page)), and basic system monitoring ([munin](http://munin-monitoring.org/))
@@ -129,7 +129,7 @@ Installation
 
 See the [setup guide](https://mailinabox.email/guide.html) for detailed, user-friendly instructions.
 
-For experts, start with a completely fresh (really, I mean it) Ubuntu 24.04 LTS 64-bit machine. On the machine...
+For experts, start with a completely fresh (really, I mean it) Ubuntu 26.04 LTS 64-bit machine. On the machine...
 
 Clone this repository and checkout the tag corresponding to the most recent release (which you can find in the tags or releases lists on GitHub):
 

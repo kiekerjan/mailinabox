@@ -36,6 +36,8 @@ if [ ! -f /etc/geoiplookup.conf ]; then
 fi
 
 # Add sshd entries for hosts.deny and hosts.allow
+touch /etc/hosts.allow /etc/hosts.deny
+
 if grep -Fxq "sshd: ALL" /etc/hosts.deny
 then
     echo hosts.deny already configured

@@ -1,0 +1,19 @@
+# IMAPSieve: message copied out of Spam or Junk -> learn as ham, unless it is
+# just being deleted (moved to Trash).
+
+require ["vnd.dovecot.pipe", "copy", "imapsieve", "environment", "variables"];
+
+if environment :matches "imap.mailbox" "*" {
+  set "mailbox" "${1}";
+}
+
+if anyof (string :is "${mailbox}" "Trash",
+          string :matches "${mailbox}" "Deleted*") {
+  stop;
+}
+
+if environment :matches "imap.user" "*" {
+  set "username" "${1}";
+}
+
+pipe :copy "sa-learn-ham.sh" [ "${username}" ];

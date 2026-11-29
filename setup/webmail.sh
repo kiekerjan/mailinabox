@@ -22,7 +22,7 @@ source /etc/mailinabox.conf # load global vars
 echo "Installing Roundcube (webmail)..."
 apt_install \
 	dbconfig-common \
-	php"${PHP_VER}"-cli php"${PHP_VER}"-sqlite3 php"${PHP_VER}"-intl php"${PHP_VER}"-common php"${PHP_VER}"-curl php"${PHP_VER}"-imap \
+	php"${PHP_VER}"-cli php"${PHP_VER}"-sqlite3 php"${PHP_VER}"-intl php"${PHP_VER}"-common php"${PHP_VER}"-curl \
 	php"${PHP_VER}"-gd php"${PHP_VER}"-pspell php"${PHP_VER}"-mbstring php"${PHP_VER}"-xml libjs-jquery libjs-jquery-mousewheel libmagic1 \
 	sqlite3
 
@@ -32,22 +32,20 @@ apt_install \
 # For the latest versions, see:
 #   https://github.com/roundcube/roundcubemail/releases
 #   https://github.com/mfreiholz/persistent_login/commits/master
-#   https://github.com/stremlau/html5_notifier/commits/master
 #   https://github.com/mstilkerich/rcmcarddav/releases
 #   https://github.com/johndoh/roundcube-contextmenu
 #   https://github.com/alexandregz/twofactor_gauthenticator
 # The easiest way to get the package hashes is to run this script and get the hash from
 # the error message.
-VERSION=1.6.20
-HASH=15c70410af3071219aae209ba89e2ff1dacb1ab5
+VERSION=1.7.7
+HASH=e77b664731aef4a2acc47e403c9c8d338009fb05
 PERSISTENT_LOGIN_VERSION=bde7b6840c7d91de627ea14e81cf4133cbb3c07a # version 5.3
-HTML5_NOTIFIER_VERSION=68d9ca194212e15b3c7225eb6085dbcf02fd13d7   # version 0.6.4+
-CARDDAV_VERSION=5.1.3
-CARDDAV_HASH=7cef0bde5b8cee2a33f8033a0c8c9ad888abccb3
+CARDDAV_VERSION=5.1.5
+CARDDAV_HASH=6b291e67f6d54700aa9dc4a9801ea85f1c8e4bcb
 CONTEXT_MENU_VERSION=dd13a92a9d8910cce7b2234f45a0b2158214956c     # version 3.3.1
 TWOFACT_COMMIT=8012e8ef63daffa6ea5d8ad7d4f4657f31182096      # master @ 09-02-2025
 
-UPDATE_KEY=$VERSION:$PERSISTENT_LOGIN_VERSION:$HTML5_NOTIFIER_VERSION:$CARDDAV_VERSION:$CONTEXT_MENU_VERSION:$TWOFACT_COMMIT
+UPDATE_KEY=$VERSION:$PERSISTENT_LOGIN_VERSION:$CARDDAV_VERSION:$CONTEXT_MENU_VERSION:$TWOFACT_COMMIT
 
 # paths that are often reused.
 RCM_DIR=/usr/local/lib/roundcubemail
@@ -80,11 +78,13 @@ if [ $needs_update == 1 ]; then
 	mv /usr/local/lib/roundcubemail-$VERSION/ $RCM_DIR
 	rm -f /tmp/roundcube.tgz
 
+	# Roundcube 1.7 exposes public_html/installer.php directly under the
+	# document root. We never use the web installer, and installer.php 404s
+	# by itself when installer/ is absent, so just remove it.
+	rm -rf ${RCM_DIR}/installer
+
 	# install roundcube persistent_login plugin
 	git_clone https://github.com/mfreiholz/Roundcube-Persistent-Login-Plugin.git $PERSISTENT_LOGIN_VERSION '' ${RCM_PLUGIN_DIR}/persistent_login
-
-	# install roundcube html5_notifier plugin
-	git_clone https://github.com/stremlau/html5_notifier.git $HTML5_NOTIFIER_VERSION '' ${RCM_PLUGIN_DIR}/html5_notifier
 
 	# download and verify the full release of the carddav plugin. Can't use git_clone because repository does not include all dependencies
 	wget_verify \
@@ -145,7 +145,7 @@ cat > $RCM_CONFIG <<EOF;
 \$config['product_name'] = '$PRIMARY_HOSTNAME Webmail';
 \$config['cipher_method'] = 'AES-256-CBC'; # persistent login cookie and potentially other things
 \$config['des_key'] = '$SECRET_KEY'; # 37 characters -> ~256 bits for AES-256, see above
-\$config['plugins'] = array('html5_notifier', 'archive', 'zipdownload', 'password', 'managesieve', 'jqueryui', 'persistent_login', 'carddav', 'markasjunk', 'contextmenu', 'twofactor_gauthenticator');
+\$config['plugins'] = array('newmail_notifier', 'archive', 'zipdownload', 'password', 'managesieve', 'jqueryui', 'persistent_login', 'carddav', 'markasjunk', 'contextmenu', 'twofactor_gauthenticator');
 \$config['skin'] = 'elastic';
 \$config['login_autocomplete'] = 2;
 \$config['login_username_filter'] = 'email';
@@ -190,27 +190,41 @@ sudo -u roundcube_php touch /var/log/roundcubemail/errors.log
 cp ${RCM_PLUGIN_DIR}/password/config.inc.php.dist \
 	${RCM_PLUGIN_DIR}/password/config.inc.php
 
-management/editconf.py ${RCM_PLUGIN_DIR}/password/config.inc.php \
-	"\$config['password_minimum_length']=8;" \
-	"\$config['password_db_dsn']='sqlite:///$STORAGE_ROOT/mail/users.sqlite';" \
-	"\$config['password_query']='UPDATE users SET password=%P WHERE email=%u';" \
-	"\$config['password_algorithm']='sha512-crypt';" \
-	"\$config['password_algorithm_prefix']='{SHA512-CRYPT}';"
+# The fork's driver (conf/roundcube-password-mailinabox.php): a password is
+# changed through the management daemon, which checks the current password
+# and applies the box's password policy and hash (POST /me/password, B210).
+# Up to v78-r2604.4 the plugin's sql driver wrote users.sqlite itself as
+# www-data ("UPDATE users SET password=%P WHERE email=%u"), so the user
+# database and its directory had to be writable by www-data, and any code
+# running as www-data could rewrite every account (setup/mail-users.sh).
+# Roundcube itself still checks the current password against the session's
+# and the length of the new one, with its own messages, before the driver
+# runs.
+install -m 644 conf/roundcube-password-mailinabox.php "${RCM_PLUGIN_DIR}/password/drivers/mailinabox.php"
+management/editconf.py "${RCM_PLUGIN_DIR}/password/config.inc.php" \
+	"\$config['password_driver']='mailinabox';" \
+	"\$config['password_confirm_current']=true;" \
+	"\$config['password_minimum_length']=8;"
 
 # so PHP can use doveadm, for the password changing plugin
+# (upstream, for the plugin's password_algorithm "dovecot", which no version
+# of this fork uses; kept for now, see "Planned" in CHANGELOG-fork.md)
 usermod -a -G dovecot www-data
 
-# set permissions so that PHP can use users.sqlite
-# could use dovecot instead of www-data, but not sure it matters
-chown root:www-data "$STORAGE_ROOT/mail"
-chmod 775 "$STORAGE_ROOT/mail"
-chown root:www-data "$STORAGE_ROOT/mail/users.sqlite"
-chmod 664 "$STORAGE_ROOT/mail/users.sqlite"
+# users.sqlite stays root:root 0600 in a root:root 755 mail/ (B210, set in
+# setup/mail-users.sh through tools/write_conf.py): PHP no longer needs
+# access to it, passwords change through the management daemon.
 
-# Fix Carddav permissions:
-chown -f -R root:www-data ${RCM_PLUGIN_DIR}/carddav
-# root:www-data need all permissions, others only read
-chmod -R 774 ${RCM_PLUGIN_DIR}/carddav
+# Fix Carddav permissions: root's, read-only for everyone else (directories 755,
+# files 644). Upstream (#1029, 2017) gave the plugin to root:www-data with mode
+# 774 ("root:www-data need all permissions") without saying why. Neither
+# Roundcube nor the plugin writes into its directory (the plugin logs into
+# Roundcube's log_dir and keeps its data in Roundcube's database), and PHP
+# code that www-data may change is code that a hole in a web app could change
+# for good (B147). The owner first: from then on www-data cannot change the
+# tree that find walks.
+chown -f -R root:root "${RCM_PLUGIN_DIR}/carddav"
+find "${RCM_PLUGIN_DIR}/carddav" \( -type d -exec chmod 755 {} + \) -o \( -type f -exec chmod 644 {} + \)
 
 # Run Roundcube database migration script (database is created if it does not exist)
 php"$PHP_VER" ${RCM_DIR}/bin/updatedb.sh --dir ${RCM_DIR}/SQL --package roundcube
@@ -227,6 +241,4 @@ sed -i.miabold 's/^[^#]\+.\+PRAGMA journal_mode = WAL.\+$/#&/' \
 # Database should exist, created by migration script
 hide_output sqlite3 "$STORAGE_ROOT/mail/roundcube/roundcube.sqlite" 'PRAGMA journal_mode=WAL;'
 
-# Enable PHP modules.
-phpenmod -v php imap
 restart_service php$PHP_VER-fpm

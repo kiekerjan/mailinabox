@@ -4,7 +4,7 @@
 # and mail aliases and restarts nsd.
 ########################################################################
 
-import sys, os, os.path, datetime, re, hashlib, base64, shutil
+import sys, os, os.path, datetime, re, hashlib, base64, shutil, tempfile
 import ipaddress
 import rtyaml
 import dns.resolver
@@ -201,7 +201,7 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 		secondary_ns_list = get_secondary_dns(additional_records, mode="NS")
 
 		# Need at least two nameservers in the secondary dns list to enable DNS hidden master
-		use_hidden_master = config.get("dns", {}).get("hiddenmaster", False) and len(secondary_ns_list) > 1
+		use_hidden_master = (config.get("dns") or {}).get("hiddenmaster", False) and len(secondary_ns_list) > 1
 
 		# If hidden master is used, no NS records will be produced indicating the MiaB box as nameserver
 		if not use_hidden_master:
@@ -295,6 +295,12 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 	# Don't pin the list of records that has_rec checks against anymore.
 	has_rec_base = records
 
+	# Restrict certificate issuance for this domain to the CA the box uses. CAA
+	# records are additive, so any CAA record the user sets is published next to
+	# this one. Set 'dns: caa: false' in settings.yaml to not publish it at all.
+	if is_zone and (config.get("dns") or {}).get("caa", True) and not has_rec(None, "CAA", prefix='0 issue "letsencrypt.org'):
+		records.append((None, "CAA", '0 issue "letsencrypt.org"', "Recommended. Restricts the issuance of TLS certificates for %s and its subdomains to Let's Encrypt, which is the certificate provider this box uses. Certificates from another provider need a CAA record of their own." % domain))
+
 	if domain_properties[domain]["mail"]:
 		# The MX record says where email for the domain should be delivered: Here!
 		if not has_rec(None, "MX", prefix="10 "):
@@ -371,7 +377,7 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 	if domain_properties[domain]["mail"] \
 	  and domain_properties[env["PRIMARY_HOSTNAME"]]["certificate-is-valid"] \
 	  and is_domain_cert_signed_and_valid("mta-sts." + domain, env):
-		if config.get("dns", {}).get("ttl", "default").lower() == "short":
+		if (config.get("dns") or {}).get("ttl", "default").lower() == "short":
 			shutil.copy("/var/lib/mailinabox/mta-sts-short.txt", "/var/lib/mailinabox/mta-sts.txt")
 		else:
 			shutil.copy("/var/lib/mailinabox/mta-sts-long.txt", "/var/lib/mailinabox/mta-sts.txt")
@@ -484,9 +490,10 @@ def build_sshfp_records():
 	#
 	# See https://github.com/xelerance/sshfp for inspiration.
 
+	# Numbers are IANA assigned (RFC 4255/6594/7479); DSA (2) is left out
+	# because OpenSSH no longer ships it.
 	algorithm_number = {
 		"ssh-rsa": 1,
-		"ssh-dss": 2,
 		"ecdsa-sha2-nistp256": 3,
 		"ssh-ed25519": 4,
 	}
@@ -521,7 +528,7 @@ def build_sshfp_records():
 
 		try:
 			keys = shell("check_output",
-						 ["ssh-keyscan", f"-{iptype}", "-t", "rsa,dsa,ecdsa,ed25519", "-p", str(port), ipaddr])
+						 ["ssh-keyscan", f"-{iptype}", "-t", "rsa,ecdsa,ed25519", "-p", str(port), ipaddr])
 			if len(keys) > 0:
 				# Found something, assume it's ok and do early exit
 				break
@@ -600,7 +607,7 @@ $TTL {defttl}          ; default time to live
 	config = load_settings(env)
 
 	# Shorten dns ttl if file exists. Use before moving domains, changing secondary dns servers etc
-	if config.get("dns", {}).get("ttl", "default").lower() == "short":
+	if (config.get("dns") or {}).get("ttl", "default").lower() == "short":
 		# Override the ttl values
 		p_defttl = "5m"
 		p_refresh = "30m"
@@ -614,7 +621,7 @@ $TTL {defttl}          ; default time to live
 	secondary_ns_list = get_secondary_ns_list(env)
 
 	# For DNS hidden master, take the first secondary nameserver as primary dns
-	if config.get("dns", {}).get("hiddenmaster", False) and len(secondary_ns_list) > 1:
+	if (config.get("dns") or {}).get("hiddenmaster", False) and len(secondary_ns_list) > 1:
 		primary_dns = secondary_ns_list[0]
 
 	# Replace replacement strings.
@@ -804,16 +811,21 @@ def sign_zone(domain, zonefile, env):
 	# the domain _domain_, we have to re-write the files and place
 	# the actual domain name in it, so that ldns-signzone works.
 	#
-	# Patch each key, storing the patched version in /tmp for now.
+	# Patch each key, storing the patched version in a private temporary
+	# directory for now.
 	# Each key has a .key and .private file. Collect a list of filenames
 	# for all of the keys (and separately just the key-signing keys).
+	with tempfile.TemporaryDirectory(prefix="mailinabox-dnssec-") as tmpdir:
+		sign_zone_with_keys(domain, zonefile, tmpdir, env)
+
+def sign_zone_with_keys(domain, zonefile, tmpdir, env):
 	all_keys = []
 	ksk_keys = []
 	for keytype, keyfn in find_dnssec_signing_keys(domain, env):
-		newkeyfn = '/tmp/' + keyfn.replace("_domain_", domain)
+		newkeyfn = os.path.join(tmpdir, keyfn.replace("_domain_", domain))
 
 		for ext in (".private", ".key"):
-			# Copy the .key and .private files to /tmp to patch them up.
+			# Copy the .key and .private files to the temporary directory to patch them up.
 			#
 			# Use os.umask and open().write() to securely create a copy that only
 			# we (root) can read.
@@ -866,11 +878,6 @@ def sign_zone(domain, zonefile, env):
 					key + ".key"
 				])
 				f.write(rr_ds)
-
-	# Remove the temporary patched key files.
-	for fn in all_keys:
-		os.unlink(fn + ".private")
-		os.unlink(fn + ".key")
 
 ########################################################################
 

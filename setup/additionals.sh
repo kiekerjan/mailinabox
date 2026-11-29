@@ -48,6 +48,9 @@ fi
 if [ ! -f /etc/ipset-blacklist/ipset-blacklist-custom.list ]; then
 	touch /etc/ipset-blacklist/ipset-blacklist-custom.list
 fi
+if [ ! -f /etc/ipset-blacklist/ipset-whitelist-custom.list ]; then
+	touch /etc/ipset-blacklist/ipset-whitelist-custom.list
+fi
 
 # Install update scripts
 mkdir -p /usr/local/lib/ipset-blacklist
@@ -67,11 +70,11 @@ cp -f conf/fail2ban/action.d/iptables-allports.local /etc/fail2ban/action.d/
 cp -f conf/fail2ban/action.d/iptables-multiport.local /etc/fail2ban/action.d/
 
 # ### DMARC Report Viewer
-wget_verify "https://github.com/cry-inc/dmarc-report-viewer/releases/download/2.2.1/linux-x86_64.zip" 126c2341a5df475c3b9f1ac0b3b9c5680c38c6fb /tmp/dmarc.zip
-unzip -q /tmp/dmarc.zip -d /tmp/dmarc
-hide_output install -m 755 /tmp/dmarc/linux-x86_64/dmarc-report-viewer /usr/local/bin/
-rm -f /tmp/dmarc.zip
-rm -rf /tmp/dmarc
+DMARC_TMP=$(mktemp -d) || exit 1
+wget_verify "https://github.com/cry-inc/dmarc-report-viewer/releases/download/2.6.0/linux-x86_64.zip" 4de094b53387994e842be3432ef26e995b96bdd3 "$DMARC_TMP/dmarc.zip"
+unzip -q "$DMARC_TMP/dmarc.zip" -d "$DMARC_TMP/dmarc"
+hide_output install -m 755 "$DMARC_TMP/dmarc/linux-x86_64/dmarc-report-viewer" /usr/local/bin/
+rm -rf "$DMARC_TMP"
 
 # On first installation,create configuration
 if [ ! -f /etc/default/dmarc_report ]; then
@@ -80,11 +83,12 @@ if [ ! -f /etc/default/dmarc_report ]; then
         
         cp conf/dmarc_report_viewer.service /etc/systemd/system
         systemctl daemon-reload
-        
-        systemctl start dmarc_report_viewer.service
-else
-	systemctl restart dmarc_report_viewer.service
+        hide_output systemctl enable dmarc_report_viewer.service
 fi
+
+management/editconf.py /etc/default/dmarc_report DNS_SERVER=127.0.0.1:53
+
+restart_service dmarc_report_viewer
 
 # ### rkhunter configuration
 
@@ -109,6 +113,8 @@ management/editconf.py /etc/rkhunter.conf \
 if ! grep -Fxq "SCRIPTWHITELIST=/usr/local/bin/mail" /etc/rkhunter.conf > /dev/null; then
 	echo "SCRIPTWHITELIST=/usr/local/bin/mail" >> /etc/rkhunter.conf
 fi
+
+cp -f conf/rkhunter.conf.local /etc/rkhunter.conf.local
 
 management/editconf.py /etc/default/rkhunter \
         CRON_DAILY_RUN='"true"' \
