@@ -37,11 +37,11 @@ apt_install \
 #   https://github.com/alexandregz/twofactor_gauthenticator
 # The easiest way to get the package hashes is to run this script and get the hash from
 # the error message.
-VERSION=1.7.5
-HASH=396b2fa0153bf6b4a8ab99f136b27e16d9f74e57
+VERSION=1.7.7
+HASH=e77b664731aef4a2acc47e403c9c8d338009fb05
 PERSISTENT_LOGIN_VERSION=bde7b6840c7d91de627ea14e81cf4133cbb3c07a # version 5.3
-CARDDAV_VERSION=5.1.3
-CARDDAV_HASH=7cef0bde5b8cee2a33f8033a0c8c9ad888abccb3
+CARDDAV_VERSION=5.1.5
+CARDDAV_HASH=6b291e67f6d54700aa9dc4a9801ea85f1c8e4bcb
 CONTEXT_MENU_VERSION=dd13a92a9d8910cce7b2234f45a0b2158214956c     # version 3.3.1
 TWOFACT_COMMIT=8012e8ef63daffa6ea5d8ad7d4f4657f31182096      # master @ 09-02-2025
 
