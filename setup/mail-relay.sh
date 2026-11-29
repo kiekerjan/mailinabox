@@ -15,7 +15,7 @@ hide_output install -m 755 tools/combine_certs.sh /usr/local/bin
 
 RELAYDOMAIN=$(get_miab_setting mail.relay.relaydomain)
 
-if [ -n $RELAYDOMAIN ]; then
+if [ -n "$RELAYDOMAIN" ]; then
 
 	cat > /etc/cron.daily/miab_stunnel_cert << EOF;
 #!/bin/bash
@@ -80,7 +80,7 @@ EOF
 	RELAYPASSWORD=$(get_miab_setting mail.relay.password)
 	
 	cat > /etc/postfix/sasl_passwd << EOF;
-[$RELAYDOMAIN]:$RELAYPORT $RELAYUSER:$RELAYPASSWORD
+[127.0.0.1]:11001 $RELAYUSER:$RELAYPASSWORD
 EOF
 	chmod 600 /etc/postfix/sasl_passwd
 	postmap /etc/postfix/sasl_passwd
