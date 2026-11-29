@@ -207,10 +207,16 @@ chmod 775 "$STORAGE_ROOT/mail"
 chown root:www-data "$STORAGE_ROOT/mail/users.sqlite"
 chmod 664 "$STORAGE_ROOT/mail/users.sqlite"
 
-# Fix Carddav permissions:
-chown -f -R root:www-data ${RCM_PLUGIN_DIR}/carddav
-# root:www-data need all permissions, others only read
-chmod -R 774 ${RCM_PLUGIN_DIR}/carddav
+# Fix Carddav permissions: root's, read-only for everyone else (directories 755,
+# files 644). Upstream (#1029, 2017) gave the plugin to root:www-data with mode
+# 774 ("root:www-data need all permissions") without saying why. Neither
+# Roundcube nor the plugin writes into its directory (the plugin logs into
+# Roundcube's log_dir and keeps its data in Roundcube's database), and PHP
+# code that www-data may change is code that a hole in a web app could change
+# for good (B147). The owner first: from then on www-data cannot change the
+# tree that find walks.
+chown -f -R root:root "${RCM_PLUGIN_DIR}/carddav"
+find "${RCM_PLUGIN_DIR}/carddav" \( -type d -exec chmod 755 {} + \) -o \( -type f -exec chmod 644 {} + \)
 
 # Run Roundcube database migration script (database is created if it does not exist)
 php"$PHP_VER" ${RCM_DIR}/bin/updatedb.sh --dir ${RCM_DIR}/SQL --package roundcube
