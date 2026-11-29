@@ -118,8 +118,6 @@ management/editconf.py /etc/postfix/master.cf -s -w \
           -o syslog_name=postfix/\$service_name
           -o smtp_sasl_auth_enable=yes
           -o smtp_sasl_security_options=noanonymous
-          -o smtp_use_tls=yes
-          -o smtp_tls_wrappermode=yes
           -o smtp_tls_security_level=encrypt"
 
 # Install the `outgoing_mail_header_filters` file required by the new 'authclean' service.
