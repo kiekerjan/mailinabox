@@ -190,14 +190,25 @@ sudo -u roundcube_php touch /var/log/roundcubemail/errors.log
 cp ${RCM_PLUGIN_DIR}/password/config.inc.php.dist \
 	${RCM_PLUGIN_DIR}/password/config.inc.php
 
-management/editconf.py ${RCM_PLUGIN_DIR}/password/config.inc.php \
-	"\$config['password_minimum_length']=8;" \
-	"\$config['password_db_dsn']='sqlite:///$STORAGE_ROOT/mail/users.sqlite';" \
-	"\$config['password_query']='UPDATE users SET password=%P WHERE email=%u';" \
-	"\$config['password_algorithm']='sha512-crypt';" \
-	"\$config['password_algorithm_prefix']='{SHA512-CRYPT}';"
+# The fork's driver (conf/roundcube-password-mailinabox.php): a password is
+# changed through the management daemon, which checks the current password
+# and applies the box's password policy and hash (POST /me/password, B210).
+# Up to v78-r2604.4 the plugin's sql driver wrote users.sqlite itself as
+# www-data ("UPDATE users SET password=%P WHERE email=%u"), so the user
+# database and its directory had to be writable by www-data, and any code
+# running as www-data could rewrite every account (setup/mail-users.sh).
+# Roundcube itself still checks the current password against the session's
+# and the length of the new one, with its own messages, before the driver
+# runs.
+install -m 644 conf/roundcube-password-mailinabox.php "${RCM_PLUGIN_DIR}/password/drivers/mailinabox.php"
+tools/editconf.py "${RCM_PLUGIN_DIR}/password/config.inc.php" \
+	"\$config['password_driver']='mailinabox';" \
+	"\$config['password_confirm_current']=true;" \
+	"\$config['password_minimum_length']=8;"
 
 # so PHP can use doveadm, for the password changing plugin
+# (upstream, for the plugin's password_algorithm "dovecot", which no version
+# of this fork uses; kept for now, see "Planned" in CHANGELOG-fork.md)
 usermod -a -G dovecot www-data
 
 # set permissions so that PHP can use users.sqlite

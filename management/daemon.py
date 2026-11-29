@@ -19,7 +19,7 @@ from functools import wraps
 from flask import Flask, request, render_template, Response, send_from_directory, make_response
 from miab_proxy import proxy
 
-import auth, utils
+import auth, utils, self_password
 from mailconfig import get_mail_users, get_mail_users_ex, get_admins, add_mail_user, set_mail_password, remove_mail_user
 from mailconfig import get_mail_user_privileges, add_remove_mail_user_privilege
 from mailconfig import get_mail_aliases, get_mail_aliases_ex, get_mail_domains, add_mail_alias, remove_mail_alias
@@ -168,6 +168,39 @@ def login():
 
 	# Return.
 	return json_response(resp)
+
+# Check a session key of a login: the control panel asks this before it shows
+# any menu or panel for saved credentials (B141). Only session keys are
+# accepted, never a password, so a session that has ended (expired, logged out,
+# the daemon restarted) is no failed login.
+@app.route('/me')
+def session_me(): # not "me": that name holds this file's path (above)
+	try:
+		email, privs = auth_service.authenticate(request, env, session_only=True)
+	except ValueError as e:
+		return json_response({
+			"status": "invalid",
+			"reason": str(e),
+		})
+	return json_response({
+		"status": "ok",
+		"email": email,
+		"privileges": privs,
+	})
+
+# A mail user changes their own password with the current one (B210):
+# Roundcube's password plugin uses this, as www-data may no longer write
+# users.sqlite. See management/self_password.py.
+self_password_limiter = self_password.FailureLimiter()
+
+@app.route('/me/password', methods=["POST"])
+def session_me_password():
+	body, status = self_password.change_own_password(request, env,
+		auth_service.check_user_auth, set_mail_password,
+		self_password_limiter, log_failed_login)
+	if status == 200:
+		app.logger.info("%s changed their own password", self_password.parse_basic_auth(request.headers.get("Authorization", ""))[0])
+	return Response(body.rstrip("\n") + "\n", status=status, mimetype='text/plain')
 
 @app.route('/logout', methods=["POST"])
 def logout():
