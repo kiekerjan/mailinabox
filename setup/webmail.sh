@@ -201,7 +201,7 @@ cp ${RCM_PLUGIN_DIR}/password/config.inc.php.dist \
 # and the length of the new one, with its own messages, before the driver
 # runs.
 install -m 644 conf/roundcube-password-mailinabox.php "${RCM_PLUGIN_DIR}/password/drivers/mailinabox.php"
-tools/editconf.py "${RCM_PLUGIN_DIR}/password/config.inc.php" \
+management/editconf.py "${RCM_PLUGIN_DIR}/password/config.inc.php" \
 	"\$config['password_driver']='mailinabox';" \
 	"\$config['password_confirm_current']=true;" \
 	"\$config['password_minimum_length']=8;"
