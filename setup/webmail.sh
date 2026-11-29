@@ -211,12 +211,9 @@ tools/editconf.py "${RCM_PLUGIN_DIR}/password/config.inc.php" \
 # of this fork uses; kept for now, see "Planned" in CHANGELOG-fork.md)
 usermod -a -G dovecot www-data
 
-# set permissions so that PHP can use users.sqlite
-# could use dovecot instead of www-data, but not sure it matters
-chown root:www-data "$STORAGE_ROOT/mail"
-chmod 775 "$STORAGE_ROOT/mail"
-chown root:www-data "$STORAGE_ROOT/mail/users.sqlite"
-chmod 664 "$STORAGE_ROOT/mail/users.sqlite"
+# users.sqlite stays root:root 0600 in a root:root 755 mail/ (B210, set in
+# setup/mail-users.sh through tools/write_conf.py): PHP no longer needs
+# access to it, passwords change through the management daemon.
 
 # Fix Carddav permissions: root's, read-only for everyone else (directories 755,
 # files 644). Upstream (#1029, 2017) gave the plugin to root:www-data with mode
