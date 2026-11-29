@@ -19,6 +19,9 @@ source setup/functions.sh # load our functions
 source /etc/mailinabox.conf # load global vars
 
 
+# Cleanup mailinabox config files
+rm -rf /etc/dovecot/conf.d/99-local*
+
 # Install packages for dovecot. These are all core dovecot plugins,
 # but dovecot-lucene is packaged by *us* in the Mail-in-a-Box PPA,
 # not by Ubuntu.
