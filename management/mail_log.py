@@ -56,7 +56,6 @@ FILTERS = None
 SCAN_OUT = True  # Outgoing email
 SCAN_IN = True  # Incoming email
 SCAN_DOVECOT_LOGIN = True  # Dovecot Logins
-SCAN_GREY = False  # Greylisted email
 SCAN_BLOCKED = False  # Rejected email
 SCAN_TLS = False # TLS Statistics
 
@@ -112,7 +111,6 @@ def scan_mail_log(env):
         "sent_mail": OrderedDict(),  # Data about email sent by users
         "received_mail": OrderedDict(),  # Data about email received by users
         "logins": OrderedDict(),  # Data about login activity
-        "postgrey": {},  # Data about greylisting of email addresses
         "rejected": OrderedDict(),  # Emails that were blocked
         "known_addresses": None,  # Addresses handled by the Miab installation
         "tls_statistics": OrderedDict(), # TLS Statistics
@@ -256,44 +254,6 @@ def scan_mail_log(env):
             [accum[protocol_name] for protocol_name in all_protocols]
         )
 
-    if collector["postgrey"]:
-        msg = "Greylisted Email {:%Y-%m-%d %H:%M:%S} and {:%Y-%m-%d %H:%M:%S}"
-        print_header(msg.format(START_DATE, END_DATE))
-
-        print(textwrap.fill(
-            "The following mail was greylisted, meaning the emails were temporarily rejected. "
-            "Legitimate senders must try again after three minutes.",
-            width=80, initial_indent=" ", subsequent_indent=" "
-        ), end='\n\n')
-
-        data = OrderedDict(sorted(collector["postgrey"].items(), key=email_sort))
-        users = []
-        received = []
-        senders = []
-        sender_clients = []
-        delivered_dates = []
-
-        for recipient in data:
-            sorted_recipients = sorted(data[recipient].items(), key=lambda kv: kv[1][0] or kv[1][1])
-            for (client_address, sender), (first_date, delivered_date) in sorted_recipients:
-                if first_date:
-                    users.append(recipient)
-                    received.append(first_date)
-                    senders.append(sender)
-                    delivered_dates.append(delivered_date)
-                    sender_clients.append(client_address)
-
-        print_user_table(
-            users,
-            data=[
-                ("received", received),
-                ("sender", senders),
-                ("delivered", [str(d) or "no retry yet" for d in delivered_dates]),
-                ("sending host", sender_clients)
-            ],
-            delimit=True,
-        )
-
     if collector["rejected"]:
         msg = "Blocked Email {:%Y-%m-%d %H:%M:%S} and {:%Y-%m-%d %H:%M:%S}"
         print_header(msg.format(START_DATE, END_DATE))
@@ -407,9 +367,6 @@ def scan_mail_log_line(line, collector):
     elif service.endswith("dovecot"):
         if SCAN_DOVECOT_LOGIN:
             scan_dovecot_login_line(date, log, collector, service[:4])
-    elif service == "postgrey":
-        if SCAN_GREY:
-            scan_postgrey_line(date, log, collector)
     elif service == "postfix/smtpd":
         if SCAN_BLOCKED:
             scan_postfix_smtpd_line(date, log, collector)
@@ -431,37 +388,6 @@ def scan_mail_log_line(line, collector):
     return True
 
 
-def scan_postgrey_line(date, log, collector):
-    """ Scan a postgrey log line and extract interesting data """
-
-    m = re.match(r"action=(greylist|pass), reason=(.*?), (?:delay=\d+, )?client_name=(.*), "
-                 r"client_address=(.*), sender=(.*), recipient=(.*)",
-                 log)
-
-    if m:
-
-        action, reason, client_name, client_address, sender, user = m.groups()
-
-        if user_match(user):
-
-            # Might be useful to group services that use a lot of mail different servers on sub
-            # domains like <sub>1.domein.com
-
-            # if '.' in client_name:
-            #     addr = client_name.split('.')
-            #     if len(addr) > 2:
-            #         client_name = '.'.join(addr[1:])
-
-            key = (client_address if client_name == 'unknown' else client_name, sender)
-
-            rep = collector["postgrey"].setdefault(user, {})
-
-            if action == "greylist" and reason == "new":
-                rep[key] = (date, rep[key][1] if key in rep else None)
-            elif action == "pass":
-                rep[key] = (rep[key][0] if key in rep else None, date)
-
-
 def scan_postfix_smtpd_line(date, log, collector):
     """ Scan a postfix smtpd log line and extract interesting data """
 
@@ -471,10 +397,6 @@ def scan_postfix_smtpd_line(date, log, collector):
 
     if m:
         message, sender, user = m.groups()
-
-        # skip this, if reported in the greylisting report
-        if "Recipient address rejected: Greylisted" in message:
-            return
 
         # only log mail to known recipients
         if user_match(user) and (collector["known_addresses"] is None or user in collector["known_addresses"]):
@@ -859,8 +781,6 @@ if __name__ == "__main__":
                         action="store_true")
     parser.add_argument("-l", "--logins", help="Scan for user logins to IMAP/POP3.",
                         action="store_true")
-    parser.add_argument("-g", "--grey", help="Scan for greylisted emails.",
-                        action="store_true")
     parser.add_argument("-b", "--blocked", help="Scan for blocked emails.",
                         action="store_true")
     parser.add_argument("-c", "--tls-statistics", help="Collect SMTP TLS Statistics.",
@@ -897,7 +817,7 @@ if __name__ == "__main__":
 
     VERBOSE = args.verbose
 
-    if args.received or args.sent or args.logins or args.grey or args.blocked or args.tls_statistics:
+    if args.received or args.sent or args.logins or args.blocked or args.tls_statistics:
         SCAN_IN = args.received
         if not SCAN_IN:
             print("Ignoring received emails")
@@ -909,10 +829,6 @@ if __name__ == "__main__":
         SCAN_DOVECOT_LOGIN = args.logins
         if not SCAN_DOVECOT_LOGIN:
             print("Ignoring logins")
-
-        SCAN_GREY = args.grey
-        if SCAN_GREY:
-            print("Showing greylisted emails")
 
         SCAN_BLOCKED = args.blocked
         if SCAN_BLOCKED:

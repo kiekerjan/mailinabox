@@ -38,8 +38,8 @@ What needs what
     so the box sees a real foreign MTA.
   * --ssh HOST (or --ssh local on the box) is optional: six checks read the
     box's logs, its sa-learn counters or systemctl state and SKIP without it
-    (services-enabled, mail-log-logins, greylist-bypass-config,
-    root-mail-alias, imapsieve-move-run, fts-search). Privileged commands run
+    (services-enabled, mail-log-logins, root-mail-alias,
+    imapsieve-move-run, fts-search). Privileged commands run
     through "sudo -n".
   * --jump HOST forwards all ports through an ssh host, for a box on a
     private network.
@@ -657,7 +657,7 @@ def c_sieve_login(ctx):
     ctx.alice_scripts = scripts
     return "login ok, scripts: %s" % (", ".join("%s%s" % (n, "*" if a else "") for n, a in scripts) or "none")
 
-CORE_UNITS = ["postfix", "dovecot", "nginx", "spampd", "opendkim", "opendmarc", "postgrey",
+CORE_UNITS = ["postfix", "dovecot", "nginx", "spampd", "opendkim", "opendmarc",
               "fail2ban", "nsd", "munin-node", "mailinabox", "cron",
               "unbound", "dmarc_report_viewer", "postfix-tlspol"]
 
@@ -1057,29 +1057,15 @@ def c_roundcube(ctx):
     return "login page 200, login + mailbox view ok"
 
 def smtp_batch(ctx, msgs):
-    """Send port-25 messages, retrying greylisted (4xx) ones. Returns {id: [code, text, attempts]}."""
-    final = {}
-    pending = list(msgs)
+    """Send port-25 messages once. Returns {id: [code, text, attempts]}."""
     where = ctx.args.peer_ssh
     if where:
         target = (ctx.args.host, 25)
     else:
         target = ctx.net.addr(25)
-    for attempt in range(ctx.args.greylist_retries + 1):
-        res = run_snippet(SMTP_SNIPPET, "deliver",
-                          {"host": target[0], "port": target[1], "messages": pending}, ssh_host=where)
-        for m in pending:
-            code, text = res[m["id"]]
-            final[m["id"]] = [code, text, attempt + 1]
-        deferred = [m for m in pending if 400 <= res[m["id"]][0] < 500]
-        if not deferred:
-            break
-        if attempt < ctx.args.greylist_retries:
-            log("%d message(s) deferred (%s), waiting %d s for greylisting"
-                % (len(deferred), res[deferred[0]["id"]][1][:60], ctx.args.greylist_wait))
-            time.sleep(ctx.args.greylist_wait)
-        pending = deferred
-    return final
+    res = run_snippet(SMTP_SNIPPET, "deliver",
+                      {"host": target[0], "port": target[1], "messages": list(msgs)}, ssh_host=where)
+    return {m["id"]: [res[m["id"]][0], res[m["id"]][1], 1] for m in msgs}
 
 def submit(ctx, port, login_user, mail_from, rcpt, data):
     s = ctx.net.smtp_ssl() if port == 465 else ctx.net.smtp_starttls()
@@ -1125,7 +1111,7 @@ def wait_for(ctx, expectations, timeout):
     return found
 
 def c_mail_flow(ctx):
-    """Sends everything at once (greylisting costs one wait) and records sub-results."""
+    """Sends everything at once and records sub-results."""
     tok, P, s2, s3 = ctx.tok, ctx.domain, ctx.seed2, ctx.seed3
     sender = "smoke-%s@%s" % (tok, s2)
     msgs = []
@@ -1266,39 +1252,6 @@ def c_quotaroot(ctx):
     if limit != 10240:
         raise Fail("bob limit %d KiB, expected 10240 (10M)" % limit)
     return "bob STORAGE %d / %d KiB" % (used, limit)
-
-GREYLIST_BYPASS = "/etc/postfix/greylist_bypass_senders"
-
-def c_greylist_bypass(ctx):
-    # prepare-testenv.sh whitelists the peers in postgrey, so greylisting cannot
-    # be watched on port 25 here: check what setup/mail-postfix.sh configured.
-    has_file = ctx.remote.run("test -f %s" % GREYLIST_BYPASS)[0] == 0
-    rc, out, err = ctx.remote.run("postconf -h smtpd_recipient_restrictions", timeout=60)
-    items = [i.strip() for i in out.strip().split(",")]
-    bypass = "check_sender_access hash:" + GREYLIST_BYPASS
-    grey = "check_policy_service inet:127.0.0.1:10023"
-    quota = "check_policy_service inet:127.0.0.1:12340"
-    if not has_file:
-        # The test boxes have no such file: then the restrictions end as upstream's.
-        if bypass in items:
-            raise Fail("%r is set, but %s is missing: %s" % (bypass, GREYLIST_BYPASS, out.strip()[:200]))
-        if items[-2:] != [grey, quota]:
-            raise Fail("without %s the restrictions should end with postgrey, then the quota check: %s"
-                       % (GREYLIST_BYPASS, out.strip()[:200]))
-        return "no %s: postgrey, then the quota check (as upstream)" % GREYLIST_BYPASS
-    for item in (bypass, grey, quota):
-        if item not in items:
-            raise Fail("%r missing in smtpd_recipient_restrictions: %s" % (item, out.strip()[:200]))
-    if not items.index(quota) < items.index(bypass) == items.index(grey) - 1:
-        raise Fail("order should be quota check, sender bypass, postgrey: %s" % out.strip()[:200])
-    rc, key, _err = ctx.remote.run("sed -n 's/^\\([^#[:space:]][^[:space:]]*\\).*/\\1/p' %s" % GREYLIST_BYPASS)
-    key = (key.split() or [""])[0]
-    if not key:
-        return ("PASS", "restrictions ok; the file has no entries")
-    rc, val, err = ctx.remote.run("postmap -q %s hash:%s" % (shlex.quote(key), GREYLIST_BYPASS), sudo=True, timeout=60)
-    if rc != 0:
-        raise Fail("postmap -q %s gives nothing (is the .db older than the file?) %s" % (key, err.strip()[:150]))
-    return "quota check, then %s (%s -> %s), then postgrey" % (bypass, key, val.strip()[:20])
 
 def c_root_mail(ctx):
     # Mail of cron and root goes to root@ + /etc/mailname (myorigin); setup sets
@@ -1771,8 +1724,6 @@ def main():
     ap.add_argument("--peer", help="address of the sending host as the box sees it (informational)")
     ap.add_argument("--peer-ssh", help="ssh host that sends the port-25 mail (default: from here)")
     ap.add_argument("--provision", action="store_true", help="create the test accounts, aliases and sieve scripts via the API")
-    ap.add_argument("--greylist-wait", type=int, default=200)
-    ap.add_argument("--greylist-retries", type=int, default=2)
     ap.add_argument("--deliver-timeout", type=int, default=150)
     ap.add_argument("--overquota-mb", type=float, default=12)
     ap.add_argument("--expect-nc", default="34", help="expected Nextcloud major version")
@@ -1882,7 +1833,6 @@ def main():
         run_check("no-quota-reject-for-aliases", c_no_quota_reject_alias, ctx)
         run_check("overquota-reject-bob", c_overquota, ctx)
         run_check("imap-getquotaroot-bob", c_quotaroot, ctx)
-        run_check("greylist-bypass-config", c_greylist_bypass, ctx)
         run_check("root-mail-alias", c_root_mail, ctx)
         run_check("sieve-filter-filtered", c_delivery, ctx, "filtered", "Filtered", "[filtered] mail")
         run_check("sieve-vacation-reply", c_vacation, ctx)

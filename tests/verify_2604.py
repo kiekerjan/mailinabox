@@ -853,9 +853,9 @@ def c_tlspol():
 
 @check(8, "ucf-created /etc/default files exist")
 def c_etc_default():
-    missing = [f for f in ("/etc/default/postgrey", "/etc/default/rkhunter")
+    missing = [f for f in ("/etc/default/rkhunter",)
                if not os.path.exists(f)]
-    return (FAIL if missing else PASS), ", ".join(missing) or "postgrey + rkhunter present"
+    return (FAIL if missing else PASS), ", ".join(missing) or "rkhunter present"
 
 
 @check(8, "mail.log and syslog are being written")
@@ -902,7 +902,7 @@ def c_timezone():
 @check(9, "Core services active")
 def c_services():
     required = ["dovecot", "postfix", "nginx", "nsd", "unbound", "opendmarc",
-                "spampd", "postgrey", "fail2ban", "mailinabox", "php8.5-fpm"]
+                "spampd", "fail2ban", "mailinabox", "php8.5-fpm"]
     optional = ["stunnel@miabrelay", "dmarc_report_viewer", "munin-node", "chrony"]
     inactive, missing, opt_down = [], [], []
     for s in required + optional:

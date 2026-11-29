@@ -17,15 +17,6 @@ def load_env():
         return dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
 
 
-def greylist_delay():
-    try:
-        with open("/etc/default/postgrey") as f:
-            m = re.search(r"--delay=(\d+)", f.read())
-        return int(m.group(1)) + 15 if m else 315
-    except OSError:
-        return 315
-
-
 def mgmt(path, data=None):
     with open("/var/lib/mailinabox/api.key") as f:
         key = f.read().strip()
@@ -55,7 +46,6 @@ class Run:
         self.box = f"mailtest@{self.host}"
         self.password = secrets.token_urlsafe(24)
         self.tag = secrets.token_hex(6)
-        self.grey = greylist_delay()
         self.ctx = ssl.create_default_context()
         self.ctx.check_hostname = False
         self.results = []
@@ -131,17 +121,8 @@ class Run:
         return "it was accepted"
 
     def send25(self, msg, ip=None):
-        for attempt in (1, 2):
-            try:
-                with self.s25(ip) as s:
-                    s.send_message(msg)
-                return
-            except smtplib.SMTPRecipientsRefused as e:
-                code, text = next(iter(e.recipients.values()))
-                if attempt == 1 and code in (450, 451) and b"reylist" in text:
-                    time.sleep(self.grey)
-                    continue
-                raise
+        with self.s25(ip) as s:
+            s.send_message(msg)
 
     def dkim_result(self, raw):
         sigs = re.findall(rb"^DKIM-Signature:.*?(?=^\S)", raw, re.M | re.S)

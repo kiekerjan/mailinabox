@@ -47,8 +47,8 @@ What needs what
     so the box sees a real foreign MTA.
   * --ssh HOST (or --ssh local on the box) is optional: six checks read the
     box's logs, its sa-learn counters or systemctl state and SKIP without it
-    (services-enabled, mail-log-logins, greylist-bypass-config,
-    root-mail-alias, imapsieve-move-run, fts-search). Privileged commands run
+    (services-enabled, mail-log-logins, root-mail-alias,
+    imapsieve-move-run, fts-search). Privileged commands run
     through "sudo -n".
   * --jump HOST forwards all ports through an ssh host, for a box on a
     private network.
@@ -63,7 +63,7 @@ c_mail_log_logins c_admin_login c_admin_tmp_user_alias c_backup_status
 c_dnssec c_mx_dkim c_dns_custom_roundtrip
 c_nc_status c_nc_dav c_nc_dav_proxy c_roundcube c_mail_config_path
 c_mail_flow c_delivery c_submission_delivery c_sender_denied c_no_quota_reject_alias c_overquota
-c_quotaroot c_greylist_bypass c_root_mail c_vacation c_vacation_no_phantom_folders
+c_quotaroot c_root_mail c_vacation c_vacation_no_phantom_folders
 c_imapsieve c_fts c_imapsieve_result c_cleanup c_api_read_only c_api_write_roundtrip
 Ctx Net Remote ManageSieve run_check load_env_file send_test_mail RESULTS SECRETS
 sieve_vacation SIEVE_FILTER SIEVE_FILTER_NAME SIEVE_VACATION_NAME SMTP_SNIPPET run_snippet
@@ -97,8 +97,6 @@ def main():
     ap.add_argument("--peer", help="address of the sending host as the box sees it (informational)")
     ap.add_argument("--peer-ssh", help="ssh host that sends the port-25 mail (default: from here)")
     ap.add_argument("--provision", action="store_true", help="create the test accounts, aliases and sieve scripts via the API")
-    ap.add_argument("--greylist-wait", type=int, default=200)
-    ap.add_argument("--greylist-retries", type=int, default=2)
     ap.add_argument("--deliver-timeout", type=int, default=150)
     ap.add_argument("--overquota-mb", type=float, default=12)
     ap.add_argument("--expect-nc", default="34", help="expected Nextcloud major version")
@@ -208,7 +206,6 @@ def main():
         run_check("no-quota-reject-for-aliases", c_no_quota_reject_alias, ctx)
         run_check("overquota-reject-bob", c_overquota, ctx)
         run_check("imap-getquotaroot-bob", c_quotaroot, ctx)
-        run_check("greylist-bypass-config", c_greylist_bypass, ctx)
         run_check("root-mail-alias", c_root_mail, ctx)
         run_check("sieve-filter-filtered", c_delivery, ctx, "filtered", "Filtered", "[filtered] mail")
         run_check("sieve-vacation-reply", c_vacation, ctx)
