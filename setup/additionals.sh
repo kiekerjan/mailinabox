@@ -48,6 +48,9 @@ fi
 if [ ! -f /etc/ipset-blacklist/ipset-blacklist-custom.list ]; then
 	touch /etc/ipset-blacklist/ipset-blacklist-custom.list
 fi
+if [ ! -f /etc/ipset-blacklist/ipset-whitelist-custom.list ]; then
+	touch /etc/ipset-blacklist/ipset-whitelist-custom.list
+fi
 
 # Install update scripts
 mkdir -p /usr/local/lib/ipset-blacklist
