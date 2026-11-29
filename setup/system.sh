@@ -483,8 +483,23 @@ apt_install duplicity python3-gnupg python3-pip virtualenv certbot rsync \
 inst_dir=/usr/local/lib/mailinabox
 mkdir -p $inst_dir
 venv=$inst_dir/env
-if [ ! -d $venv ]; then
-        hide_output virtualenv -ppython3 $venv
+
+# Validate the existing venv, if any: pip must work AND the interpreter
+# must match the current system python (stale envs from older installs
+# point at removed interpreters and break at runtime, not at setup).
+env_valid=0
+if [ -x "$venv/bin/pip" ] && "$venv/bin/pip" --version >/dev/null 2>&1; then
+    venv_py=$("$venv/bin/python" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")' 2>/dev/null)
+    sys_py=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+    if [ "$venv_py" = "$sys_py" ]; then
+        env_valid=1
+    fi
+fi
+
+if [ "$env_valid" != 1 ]; then
+    echo "Recreating Python virtualenv at $venv (missing, broken, or stale interpreter)..."
+    rm -rf "$venv"
+    hide_output virtualenv -ppython3 "$venv"
 fi
 
 # Upgrade pip because the Ubuntu-packaged version is out of date.
