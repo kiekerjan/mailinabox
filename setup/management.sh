@@ -30,6 +30,17 @@ unzip -q /tmp/bootstrap.zip -d $assets_dir
 mv $assets_dir/bootstrap-$bootstrap_version-dist $assets_dir/bootstrap
 rm -f /tmp/bootstrap.zip
 
+# Bootstrap Icons CDN URL (Bootstrap 5 no longer bundles an icon font,
+# so the control panel's icons are vendored separately).
+icons_version=1.11.3
+icons_url=https://github.com/twbs/icons/releases/download/v$icons_version/bootstrap-icons-$icons_version.zip
+
+# Get Bootstrap Icons
+wget_verify $icons_url 100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f /tmp/bootstrap-icons.zip
+unzip -q /tmp/bootstrap-icons.zip -d $assets_dir
+mv $assets_dir/bootstrap-icons-$icons_version $assets_dir/bootstrap-icons
+rm -f /tmp/bootstrap-icons.zip
+
 # Create an init script to start the management daemon and keep it
 # running after a reboot.
 # Set a long timeout since some commands take a while to run, matching
