@@ -5,6 +5,12 @@
 # -o pipefail: don't ignore errors in the non-last command in a pipeline
 set -euo pipefail
 
+# Where the management daemon and its Python virtualenv are installed.
+# Defaulted here so that each setup script can also be run on its own
+# (e.g. sudo ./setup/management.sh); setup/system.sh uses the same values.
+inst_dir=${inst_dir:-/usr/local/lib/mailinabox}
+venv=${venv:-$inst_dir/env}
+
 PHP_VER=$(python3 -c 'from management.utils import get_php_version; print(get_php_version())')
 
 function hide_output {

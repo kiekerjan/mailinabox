@@ -479,10 +479,9 @@ apt_install duplicity python3-gnupg python3-pip virtualenv certbot rsync \
 	python3-b2sdk python3-boto3
 
 # Create a virtualenv for the installation of Python 3 packages
-# used by the management daemon.
-inst_dir=/usr/local/lib/mailinabox
+# used by the management daemon. inst_dir and venv are defaulted in
+# setup/functions.sh so the setup scripts also work when run on their own.
 mkdir -p $inst_dir
-venv=$inst_dir/env
 
 # Validate the existing venv, if any: pip must work AND the interpreter
 # must match the current system python (stale envs from older installs
