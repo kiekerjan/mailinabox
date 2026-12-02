@@ -11,22 +11,22 @@
 
 <p>To use an alias or any address besides your own login username in outbound mail, the sending user must be included as a permitted sender for the alias.</p>
 
-<form id="addalias-form" class="form-horizontal" role="form" onsubmit="do_add_alias(); return false;">
-  <div class="form-group">
-    <div class="col-sm-offset-1 col-sm-11">
-      <div id="alias_type_buttons" class="btn-group btn-group-xs">
-        <button type="button" class="btn btn-default" data-mode="regular">Regular</button>
-        <button type="button" class="btn btn-default" data-mode="catchall">Catch-All</button>
-        <button type="button" class="btn btn-default" data-mode="domainalias">Domain Alias</button>
+<form id="addalias-form" role="form" onsubmit="do_add_alias(); return false;">
+  <div class="mb-3 row">
+    <div class="offset-sm-1 col-sm-11">
+      <div id="alias_type_buttons" class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-secondary" data-mode="regular">Regular</button>
+        <button type="button" class="btn btn-secondary" data-mode="catchall">Catch-All</button>
+        <button type="button" class="btn btn-secondary" data-mode="domainalias">Domain Alias</button>
       </div>
       <div id="alias_mode_info" class="text-info small" style="display: none; margin: .5em 0 0 0;">
-        <span class="catchall hidden">A catch-all alias captures all otherwise unmatched email to a domain.</span>
-        <span class="domainalias hidden">A domain alias forwards all otherwise unmatched email from one domain to another domain, preserving the part before the @-sign.</span>
+        <span class="catchall d-none">A catch-all alias captures all otherwise unmatched email to a domain.</span>
+        <span class="domainalias d-none">A domain alias forwards all otherwise unmatched email from one domain to another domain, preserving the part before the @-sign.</span>
       </div>
     </div>
   </div>
-  <div class="form-group">
-    <label for="addaliasAddress" class="col-sm-1 control-label">Alias</label>
+  <div class="mb-3 row">
+    <label for="addaliasAddress" class="col-sm-1 col-form-label">Alias</label>
     <div class="col-sm-10">
       <input type="email" class="form-control" id="addaliasAddress">
       <div style="margin-top: 3px; padding-left: 3px; font-size: 90%" class="text-muted">
@@ -35,8 +35,8 @@
       </div>
     </div>
   </div>
-  <div class="form-group">
-    <label for="addaliasForwardsTo" class="col-sm-1 control-label">Forwards To</label>
+  <div class="mb-3 row">
+    <label for="addaliasForwardsTo" class="col-sm-1 col-form-label">Forwards To</label>
     <div class="col-sm-10">
       <textarea class="form-control" rows="3" id="addaliasForwardsTo"></textarea>
       <div style="margin-top: 3px; padding-left: 3px; font-size: 90%">
@@ -45,32 +45,34 @@
       </div>
     </div>
   </div>
-  <div class="form-group">
+  <div class="mb-3 row">
     <fieldset>
       <legend>
-      <label for="addaliasSenders" class="col-sm-1 control-label">Permitted Senders</label>
+      <label for="addaliasSenders" class="col-sm-1 col-form-label">Permitted Senders</label>
       </legend>
 
       <div class="col-sm-10">
-        <div class="radio">
-          <label for="addaliasForwardsToNotAdvanced">
-            <input id="addaliasForwardsToNotAdvanced"
-                  name="addaliasForwardsToDivToggle"
-                  type="radio"
-                  checked
-                  onclick="$('#addaliasForwardsToDiv').toggle(false)">
+        <div class="form-check">
+          <input id="addaliasForwardsToNotAdvanced"
+                 name="addaliasForwardsToDivToggle"
+                 type="radio"
+                 class="form-check-input"
+                 checked
+                 onclick="toggle_visibility(q('#addaliasForwardsToDiv'), false)">
+          <label class="form-check-label" for="addaliasForwardsToNotAdvanced">
             Any mail user listed in the Forwards To box can send mail claiming to be from
             <span class="regularalias">the alias address</span>
             <span class="catchall domainalias">any address on the alias domain</span>.
           </label>
         </div>
 
-        <div class="radio">
-          <label for="addaliasForwardsToAdvanced">
-            <input id="addaliasForwardsToAdvanced"
-                  name="addaliasForwardsToDivToggle"
-                  type="radio"
-                  onclick="$('#addaliasForwardsToDiv').toggle(true)">
+        <div class="form-check">
+          <input id="addaliasForwardsToAdvanced"
+                 name="addaliasForwardsToDivToggle"
+                 type="radio"
+                 class="form-check-input"
+                 onclick="toggle_visibility(q('#addaliasForwardsToDiv'), true)">
+          <label class="form-check-label" for="addaliasForwardsToAdvanced">
             I&rsquo;ll enter the mail users that can send mail claiming to be from
             <span class="regularalias">the alias address</span>
             <span class="catchall domainalias">any address on the alias domain</span>.
@@ -82,10 +84,10 @@
   <div id="addaliasForwardsToDiv" style="margin-top: .5em; margin-left: 1.4em; display: none;">
     <textarea class="form-control" rows="3" id="addaliasSenders" placeholder="one user per line or separated by commas"></textarea>
   </div>
-  <div class="form-group">
-    <div class="col-sm-offset-1 col-sm-11">
+  <div class="mb-3 row">
+    <div class="offset-sm-1 col-sm-11">
       <button id="add-alias-button" type="submit" class="btn btn-primary">Add Alias</button>
-      <button id="alias-cancel" class="btn btn-default hidden" onclick="aliases_reset_form(); return false;">Cancel</button>
+      <button id="alias-cancel" class="btn btn-secondary d-none" onclick="aliases_reset_form(); return false;">Cancel</button>
     </div>
   </div>
 </form>
@@ -111,10 +113,10 @@
   <tr id="alias-template">
     <td class='actions'>
         <a href="#" onclick="aliases_edit(this); scroll_top(); return false;" class='edit' title="Edit Alias">
-          <span class="glyphicon glyphicon-pencil"></span>
+          edit
         </a>
         <a href="#" onclick="aliases_remove(this); return false;" class='remove' title="Remove Alias">
-          <span class="glyphicon glyphicon-trash"></span>
+          remove
         </a>
     </td>
     <td class='address'> </td>
@@ -130,7 +132,7 @@
 
 <p>Usage:</p>
 
-<pre>curl -X <b>VERB</b> [-d "<b>parameters</b>"] --user {email}:{password} https://{{hostname}}/admin/mail/aliases[<b>action</b>]</pre>
+<pre>curl -X <b>VERB</b> [-d \"<b>parameters</b>\"] --user {email}:{password} https://{{hostname}}/admin/mail/aliases[<b>action</b>]</pre>
 
 <p>Brackets denote an optional argument. Please note that the POST body <code>parameters</code> must be URL-encoded.</p>
 
@@ -149,7 +151,7 @@
 
 <h4>Examples:</h4>
 
-<p>Try these examples. For simplicity the examples omit the <code>--user me@mydomain.com:yourpassword</code> command line argument which you must fill in with your email address and password.</p>
+<p>Try these examples. For simplicity the examples omit the <code>--user me@mydomain.com:yourpassword</code> command line argument which you must fill in with your administrative email address and password.</p>
 
 <pre># Gives a JSON-encoded list of all mail aliases
 curl -X GET https://{{hostname}}/admin/mail/aliases?format=json
@@ -164,72 +166,84 @@ curl -X POST -d "address=new_alias@mydomail.com" https://{{hostname}}/admin/mail
 
 <script>
 function show_aliases() {
-  $('#alias_table tbody').html("<tr><td colspan='2' class='text-muted'>Loading...</td></tr>")
+  q('#alias_table tbody').innerHTML = "<tr><td colspan='2' class='text-muted'>Loading...</td></tr>"
   api(
     "/mail/aliases",
     "GET",
     { format: 'json' },
     function(r) {
-      $('#alias_table tbody').html("");
+      var tbody = q('#alias_table tbody');
+      tbody.innerHTML = "";
       for (var i = 0; i < r.length; i++) {
-        var hdr = $("<tr><th role='heading' aria-level='4' colspan='4' style='background-color: #EEE'></th></tr>");
-        hdr.find('th').text(r[i].domain);
-        $('#alias_table tbody').append(hdr);
+        var hdr = el('tr');
+        var th = el('th');
+        th.setAttribute('role', 'heading');
+        th.setAttribute('aria-level', '4');
+        th.colSpan = 4;
+        th.style.backgroundColor = '#EEE';
+        th.textContent = r[i].domain;
+        hdr.appendChild(th);
+        tbody.appendChild(hdr);
 
         for (var k = 0; k < r[i].aliases.length; k++) {
           var alias = r[i].aliases[k];
 
-          var n = $("#alias-template").clone();
-          n.attr('id', '');
+          var n = q("#alias-template").cloneNode(true);
+          n.removeAttribute('id');
 
-          if (alias.auto) n.addClass('alias-auto');
-          n.attr('data-address', alias.address_display); // this is decoded from IDNA, but will get re-coded to IDNA on the backend
-          n.find('td.address').text(alias.address_display)
-          for (var j = 0; j < alias.forwards_to.length; j++)
-            n.find('td.forwardsTo').append($("<div></div>").text(alias.forwards_to[j]))
-          for (var j = 0; j < (alias.permitted_senders ? alias.permitted_senders.length : 0); j++)
-            n.find('td.senders').append($("<div></div>").text(alias.permitted_senders[j]))
-          $('#alias_table tbody').append(n);
+          if (alias.auto) n.classList.add('alias-auto');
+          n.setAttribute('data-address', alias.address_display); // this is decoded from IDNA, but will get re-coded to IDNA on the backend
+          n.querySelector('td.address').textContent = alias.address_display;
+          for (var j = 0; j < alias.forwards_to.length; j++) {
+            var d = el('div'); d.textContent = alias.forwards_to[j];
+            n.querySelector('td.forwardsTo').appendChild(d);
+          }
+          for (var j = 0; j < (alias.permitted_senders ? alias.permitted_senders.length : 0); j++) {
+            var d = el('div'); d.textContent = alias.permitted_senders[j];
+            n.querySelector('td.senders').appendChild(d);
+          }
+          tbody.appendChild(n);
         }
       }
     })
 
-  $(function() {
-    $('#alias_type_buttons button').off('click').click(function() {
-      $('#alias_type_buttons button').removeClass('active');
-      $(this).addClass('active');
-      $('#addalias-form .regularalias, #addalias-form .catchall, #addalias-form .domainalias').addClass('hidden');
-      if ($(this).attr('data-mode') == "regular") {
-        $('#addaliasAddress').attr('type', 'email');
-        $('#addaliasAddress').attr('placeholder', 'you@yourdomain.com (incoming email address)');
-        $('#addaliasForwardsTo').attr('placeholder', 'one address per line or separated by commas');
-        $('#alias_mode_info').slideUp();
-        $('#addalias-form .regularalias').removeClass('hidden');
-      } else if ($(this).attr('data-mode') == "catchall") {
-        $('#addaliasAddress').attr('type', 'text');
-        $('#addaliasAddress').attr('placeholder', '@yourdomain.com (incoming catch-all domain)');
-        $('#addaliasForwardsTo').attr('placeholder', 'one address per line or separated by commas');
-        $('#alias_mode_info').slideDown();
-        $('#addalias-form .catchall').removeClass('hidden');
-      } else if ($(this).attr('data-mode') == "domainalias") {
-        $('#addaliasAddress').attr('type', 'text');
-        $('#addaliasAddress').attr('placeholder', '@yourdomain.com (incoming catch-all domain)');
-        $('#addaliasForwardsTo').attr('placeholder', '@otherdomain.com (forward to other domain)');
-        $('#alias_mode_info').slideDown();
-        $('#addalias-form .domainalias').removeClass('hidden');
+  qa('#alias_type_buttons button').forEach(function(btn) {
+    // assign onclick so repeated calls don't stack up listeners
+    btn.onclick = function() {
+      qa('#alias_type_buttons button').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      qa('#addalias-form .regularalias, #addalias-form .catchall, #addalias-form .domainalias').forEach(function(e) { e.classList.add('d-none'); });
+      if (btn.getAttribute('data-mode') == "regular") {
+        q('#addaliasAddress').setAttribute('type', 'email');
+        q('#addaliasAddress').setAttribute('placeholder', 'you@yourdomain.com (incoming email address)');
+        q('#addaliasForwardsTo').setAttribute('placeholder', 'one address per line or separated by commas');
+        hide_elem(q('#alias_mode_info'));
+        qa('#addalias-form .regularalias').forEach(function(e) { e.classList.remove('d-none'); });
+      } else if (btn.getAttribute('data-mode') == "catchall") {
+        q('#addaliasAddress').setAttribute('type', 'text');
+        q('#addaliasAddress').setAttribute('placeholder', '@yourdomain.com (incoming catch-all domain)');
+        q('#addaliasForwardsTo').setAttribute('placeholder', 'one address per line or separated by commas');
+        show_elem(q('#alias_mode_info'));
+        qa('#addalias-form .catchall').forEach(function(e) { e.classList.remove('d-none'); });
+      } else if (btn.getAttribute('data-mode') == "domainalias") {
+        q('#addaliasAddress').setAttribute('type', 'text');
+        q('#addaliasAddress').setAttribute('placeholder', '@yourdomain.com (incoming catch-all domain)');
+        q('#addaliasForwardsTo').setAttribute('placeholder', '@otherdomain.com (forward to other domain)');
+        show_elem(q('#alias_mode_info'));
+        qa('#addalias-form .domainalias').forEach(function(e) { e.classList.remove('d-none'); });
       }
-    })
-    $('#alias_type_buttons button[data-mode="regular"]').click(); // init
-  })
+    };
+  });
+  q('#alias_type_buttons button[data-mode="regular"]').click(); // init
 }
 
 var is_alias_add_update = false;
 function do_add_alias() {
   var title = (!is_alias_add_update) ? "Add Alias" : "Update Alias";
-  var form_address = $("#addaliasAddress").val();
-  var form_forwardsto = $("#addaliasForwardsTo").val();
-  var form_senders = ($('#addaliasForwardsToAdvanced').prop('checked') ? $("#addaliasSenders").val() : '');
-  if ($('#addaliasForwardsToAdvanced').prop('checked') && !/\S/.exec($("#addaliasSenders").val())) {
+  var form_address = q("#addaliasAddress").value;
+  var form_forwardsto = q("#addaliasForwardsTo").value;
+  var form_senders = (q('#addaliasForwardsToAdvanced').checked ? q("#addaliasSenders").value : '');
+  if (q('#addaliasForwardsToAdvanced').checked && !/\S/.exec(q("#addaliasSenders").value)) {
     show_modal_error(title, "You did not enter any permitted senders.");
     return false;
   }
@@ -244,7 +258,7 @@ function do_add_alias() {
     },
     function(r) {
       // Responses are multiple lines of pre-formatted text.
-      show_modal_error(title, $("<pre/>").text(r));
+      show_modal_error(title, pre_elem(r));
       show_aliases()
       aliases_reset_form();
     },
@@ -255,45 +269,46 @@ function do_add_alias() {
 }
 
 function aliases_reset_form() {
-  $("#addaliasAddress").prop('disabled', false);
-  $("#addaliasAddress").val('')
-  $("#addaliasForwardsTo").val('')
-  $("#addaliasSenders").val('')
-  $('#alias-cancel').addClass('hidden');
-  $('#add-alias-button').text('Add Alias');
+  q("#addaliasAddress").disabled = false;
+  q("#addaliasAddress").value = ''
+  q("#addaliasForwardsTo").value = ''
+  q("#addaliasSenders").value = ''
+  q('#alias-cancel').classList.add('d-none');
+  q('#add-alias-button').textContent = 'Add Alias';
   is_alias_add_update = false;
 }
 
 function aliases_edit(elem) {
-  var address = $(elem).parents('tr').attr('data-address');
-  var receiverdivs = $(elem).parents('tr').find('.forwardsTo div');
-  var senderdivs = $(elem).parents('tr').find('.senders div');
+  var tr = elem.closest('tr');
+  var address = tr.getAttribute('data-address');
+  var receiverdivs = tr.querySelectorAll('.forwardsTo div');
+  var senderdivs = tr.querySelectorAll('.senders div');
   var forwardsTo = "";
   for (var i = 0; i < receiverdivs.length; i++)
-    forwardsTo += $(receiverdivs[i]).text() + "\n";
+    forwardsTo += receiverdivs[i].textContent + "\n";
   var senders = "";
   for (var i = 0; i < senderdivs.length; i++)
-    senders += $(senderdivs[i]).text() + "\n";
+    senders += senderdivs[i].textContent + "\n";
   if (address.charAt(0) == '@' && forwardsTo.charAt(0) == '@')
-    $('#alias_type_buttons button[data-mode="domainalias"]').click();
+    q('#alias_type_buttons button[data-mode="domainalias"]').click();
   else if (address.charAt(0) == '@')
-    $('#alias_type_buttons button[data-mode="catchall"]').click();
+    q('#alias_type_buttons button[data-mode="catchall"]').click();
   else
-    $('#alias_type_buttons button[data-mode="regular"]').click();
-  $('#alias-cancel').removeClass('hidden');
-  $("#addaliasAddress").prop('disabled', true);
-  $("#addaliasAddress").val(address);
-  $("#addaliasForwardsTo").val(forwardsTo);
-  $('#addaliasForwardsToAdvanced').prop('checked', senders != "");
-  $('#addaliasForwardsToNotAdvanced').prop('checked', senders == "");
-  $("#addaliasSenders").val(senders);
-  $('#add-alias-button').text('Update');
-  $('body').animate({ scrollTop: 0 })
+    q('#alias_type_buttons button[data-mode="regular"]').click();
+  q('#alias-cancel').classList.remove('d-none');
+  q("#addaliasAddress").disabled = true;
+  q("#addaliasAddress").value = address;
+  q("#addaliasForwardsTo").value = forwardsTo;
+  q('#addaliasForwardsToAdvanced').checked = (senders != "");
+  q('#addaliasForwardsToNotAdvanced').checked = (senders == "");
+  q("#addaliasSenders").value = senders;
+  q('#add-alias-button').textContent = 'Update';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
   is_alias_add_update = true;
 }
 
 function aliases_remove(elem) {
-  var row_address = $(elem).parents('tr').attr('data-address');
+  var row_address = elem.closest('tr').getAttribute('data-address');
   show_modal_confirm(
     "Remove Alias",
     "Remove " + row_address + "?",
@@ -307,15 +322,13 @@ function aliases_remove(elem) {
         },
         function(r) {
           // Responses are multiple lines of pre-formatted text.
-          show_modal_error("Remove Alias", $("<pre/>").text(r));
+          show_modal_error("Remove Alias", pre_elem(r));
           show_aliases();
         });
     });
 }
 
 function scroll_top() {
-        $('html, body').animate({
-            scrollTop: $("#panel_aliases").offset().top
-        }, 1000);
+  window.scrollTo({ top: q("#panel_aliases").offsetTop, behavior: 'smooth' });
 }
 </script>

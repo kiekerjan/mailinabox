@@ -42,17 +42,17 @@
 
 <p>If you don't want to use our automatic Let's Encrypt integration, you can give any other certificate provider a try. You can generate the needed CSR below.</p>
 
-<p>This box publishes a CAA record for each domain that permits only Let&rsquo;s Encrypt to issue certificates for it. Another provider will refuse to issue a certificate until you add a CAA record for them to the domain&rsquo;s zone on the Custom DNS page, for example <code>0 issue "sectigo.com"</code>. CAA records are additive, so adding one does not affect the certificates this box provisions itself.</p>
+<p>This box publishes a CAA record for each domain that permits only Let&rsquo;s Encrypt to issue certificates for it. Another provider will refuse to issue a certificate until you add a CAA record for them to the domain&rsquo;s zone on the Custom DNS page, for example <code>0 issue \"sectigo.com\"</code>. CAA records are additive, so adding one does not affect the certificates this box provisions itself.</p>
 
 <p>Which domain are you getting a certificate for?</p>
 
-<p><select id="ssldomain" onchange="show_csr()" class="form-control" style="width: auto"></select></p>
+<p><select id="ssldomain" onchange="show_csr()" class="form-select" style="width: auto"></select></p>
 
 <p>(A multi-domain or wildcard certificate will be automatically applied to any domains it is valid for besides the one you choose above.)</p>
 
 <p>What country are you in? This is required by some TLS certificate providers. You may leave this blank if you know your TLS certificate provider doesn't require it.</p>
 
-<p><select id="sslcc" onchange="show_csr()" class="form-control" style="width: auto">
+<p><select id="sslcc" onchange="show_csr()" class="form-select" style="width: auto">
 	<option value="">(Select)</option>
 	{% for code, name in csr_country_codes %}
 		<option value="{{code}}">{{name}}</option>
@@ -90,65 +90,84 @@ function show_tls(keep_provisioning_shown) {
       // provisioning status
 
       if (!keep_provisioning_shown)
-        $('#ssl_provision').toggle(res.can_provision.length > 0)
+        toggle_visibility(q('#ssl_provision'), res.can_provision.length > 0)
 
-      $('#ssl_provision_p').toggle(res.can_provision.length > 0);
+      toggle_visibility(q('#ssl_provision_p'), res.can_provision.length > 0);
       if (res.can_provision.length > 0)
-          $('#ssl_provision_p span').text(res.can_provision.join(", "));
+          q('#ssl_provision_p span').textContent = res.can_provision.join(", ");
 
       // certificate status
       var domains = res.status;
-      var tb = $('#ssl_domains tbody');
-      tb.text('');
-      $('#ssldomain').html('<option value="">(select)</option>');
-      $('#ssl_domains').show();
+      var tb = q('#ssl_domains tbody');
+      tb.textContent = '';
+      q('#ssldomain').innerHTML = '<option value="">(select)</option>';
+      show_elem(q('#ssl_domains'));
       for (var i = 0; i < domains.length; i++) {
-        var row = $("<tr><th scope='row' class='domain'><a href=''></a></th><td class='status'></td> <td class='actions'><a href='#' onclick='return ssl_install(this);' class='btn btn-xs'>Install Certificate</a></td></tr>");
-        tb.append(row);
-        row.attr('data-domain', domains[i].domain);
-        row.find('.domain a').text(domains[i].domain);
-        row.find('.domain a').attr('href', 'https://' + domains[i].domain);
+        var row = el('tr');
+        var th = el('th'); th.setAttribute('scope', 'row'); th.className = 'domain';
+        var a = el('a'); a.href = ''; th.appendChild(a);
+        var td_status = el('td', 'status');
+        var td_actions = el('td', 'actions');
+        var action_a = el('a'); action_a.href = '#'; action_a.className = 'btn btn-sm';
+        action_a.setAttribute('onclick', 'return ssl_install(this);');
+        action_a.textContent = 'Install Certificate';
+        td_actions.appendChild(action_a);
+        row.appendChild(th); row.appendChild(td_status); row.appendChild(td_actions);
+        tb.appendChild(row);
+        row.setAttribute('data-domain', domains[i].domain);
+        row.querySelector('.domain a').textContent = domains[i].domain;
+        row.querySelector('.domain a').href = 'https://' + domains[i].domain;
         if (domains[i].status == "not-applicable") {
           domains[i].status = "muted"; // text-muted css class
-          row.find('.actions a').remove(); // no actions applicable
+          row.querySelector('.actions a').remove(); // no actions applicable
         }
-        row.addClass("text-" + domains[i].status);
-        row.find('.status').text(domains[i].text);
-        if (domains[i].status == "success") {
-          row.find('.actions a').addClass('btn-default').text('Replace Certificate');
-        } else {
-          row.find('.actions a').addClass('btn-primary').text('Install Certificate');
+        row.classList.add("text-" + domains[i].status);
+        row.querySelector('.status').textContent = domains[i].text;
+        var action_link = row.querySelector('.actions a');
+        if (action_link) {
+          if (domains[i].status == "success") {
+            action_link.classList.add('btn-secondary');
+            action_link.textContent = 'Replace Certificate';
+          } else {
+            action_link.classList.add('btn-primary');
+            action_link.textContent = 'Install Certificate';
+          }
         }
 
-        $('#ssldomain').append($('<option>').text(domains[i].domain));
+        var opt = el('option');
+        opt.textContent = domains[i].domain;
+        q('#ssldomain').appendChild(opt);
       }
     });
 }
 
 function ssl_install(elem) {
-  var domain = $(elem).parents('tr').attr('data-domain');
-  $('#ssldomain').val(domain);
+  var domain = elem.closest('tr').getAttribute('data-domain');
+  q('#ssldomain').value = domain;
   show_csr();
-  $('html, body').animate({ scrollTop: $('#ssl_install_header').offset().top - $('.navbar-fixed-top').height() - 20 })
+  var header = q('#ssl_install_header');
+  var navbar = q('.navbar-fixed-top');
+  var nav_height = navbar ? navbar.offsetHeight : 0;
+  window.scrollTo({ top: header.getBoundingClientRect().top + window.pageYOffset - nav_height - 20, behavior: 'smooth' });
   return false;
 }
 
 function show_csr() {
  // Can't show a CSR until both inputs are entered.
- if ($('#ssldomain').val() == "") return;
- if ($('#sslcc').val() == "") return;
+ if (q('#ssldomain').value == "") return;
+ if (q('#sslcc').value == "") return;
 
  // Scroll to it and fetch.
- $('#csr_info').slideDown();
- $('#ssl_csr').text('Loading...');
+ show_elem(q('#csr_info'));
+ q('#ssl_csr').textContent = 'Loading...';
  api(
-    "/ssl/csr/" + $('#ssldomain').val(),
+    "/ssl/csr/" + q('#ssldomain').value,
     "POST",
     {
-        countrycode: $('#sslcc').val()
+        countrycode: q('#sslcc').value
     },
     function(data) {
-      $('#ssl_csr').text(data);
+      q('#ssl_csr').textContent = data;
     });
 }
 
@@ -157,14 +176,14 @@ function install_cert() {
     "/ssl/install",
     "POST",
     {
-      domain: $('#ssldomain').val(),
-      cert: $('#ssl_paste_cert').val(),
-      chain: $('#ssl_paste_chain').val()
+      domain: q('#ssldomain').value,
+      cert: q('#ssl_paste_cert').value,
+      chain: q('#ssl_paste_chain').value
     },
     function(status) {
       if (/^OK($|\n)/.test(status)) {
         console.log(status)
-        show_modal_error("TLS Certificate Installation", "Certificate has been installed. Check that you have no connection problems to the domain.", function() { show_ssl(); $('#csr_info').slideUp(); });
+        show_modal_error("TLS Certificate Installation", "Certificate has been installed. Check that you have no connection problems to the domain.", function() { show_tls(); hide_elem(q('#csr_info')); });
       } else {
         show_modal_error("TLS Certificate Installation", status);
       }
@@ -173,14 +192,14 @@ function install_cert() {
 
 function provision_tls_cert() {
   // Automatically provision any certs.
-  $('#ssl_provision_p .btn').attr('disabled', '1'); // prevent double-clicks
+  q('#ssl_provision_p .btn').disabled = true; // prevent double-clicks
   api(
     "/ssl/provision",
     "POST",
     { },
     function(status) {
       // Clear last attempt.
-      $('#ssl_provision_result').text("");
+      q('#ssl_provision_result').textContent = "";
       may_reenable_provision_button = true;
 
       // Nothing was done. There might also be problem domains, but we've already displayed those.
@@ -202,37 +221,47 @@ function provision_tls_cert() {
         }
 
         // create an HTML block to display the results of this request
-        var n = $("<div><h4/><p/></div>");
-        $('#ssl_provision_result').append(n);
+        var n = el('div');
+        var h4 = el('h4');
+        var p = el('p');
+        n.appendChild(h4); n.appendChild(p);
+        q('#ssl_provision_result').appendChild(n);
 
         // plain log line
         if (typeof r === "string") {
-          n.find("p").text(r);
+          p.textContent = r;
           continue;
         }
 
         // show a header only to disambiguate request blocks
         if (status.requests.length > 0)
-          n.find("h4").text(r.domains.join(", "));
+          h4.textContent = r.domains.join(", ");
 
         if (r.result == "error") {
-          n.find("p").addClass("text-danger").text(r.message);
+          p.classList.add("text-danger");
+          p.textContent = r.message;
 
         } else if (r.result == "installed") {
-          n.find("p").addClass("text-success").text("The TLS certificate was provisioned and installed.");
-          setTimeout("show_tls(true)", 1); // update main table of certificate statuses, call with arg keep_provisioning_shown true so that we don't clear what we just outputted
+          p.classList.add("text-success");
+          p.textContent = "The TLS certificate was provisioned and installed.";
+          setTimeout(function() { show_tls(true); }, 1); // update main table of certificate statuses, call with arg keep_provisioning_shown true so that we don't clear what we just outputted
 
         }
 
         // display the detailed log info in case of problems
-        var trace = $("<div class='small text-muted' style='margin-top: 1.5em'>Log:</div>");
-        n.append(trace);
-        for (var j = 0; j < r.log.length; j++)
-          trace.append($("<div/>").text(r.log[j]));
+        var trace = el('div', 'small text-muted');
+        trace.style.marginTop = '1.5em';
+        trace.textContent = "Log:";
+        n.appendChild(trace);
+        for (var j = 0; j < r.log.length; j++) {
+          var d = el('div');
+          d.textContent = r.log[j];
+          trace.appendChild(d);
+        }
       }
 
       if (may_reenable_provision_button)
-        $('#ssl_provision_p .btn').removeAttr("disabled");
+        q('#ssl_provision_p .btn').disabled = false;
     });
 }
 </script>

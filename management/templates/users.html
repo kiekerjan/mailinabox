@@ -13,23 +13,23 @@
 
 <p>Add an email address to this system. This will create a new login username/password.</p>
 
-<form class="form-inline" role="form" onsubmit="return do_add_user(); return false;">
-  <div class="form-group">
-    <label class="sr-only" for="adduserEmail">Email address</label>
+<form class="d-flex flex-wrap gap-2 align-items-center" role="form" onsubmit="return do_add_user(); return false;">
+  <div>
+    <label class="visually-hidden" for="adduserEmail">Email address</label>
     <input type="email" class="form-control" id="adduserEmail" placeholder="Email Address">
   </div>
-  <div class="form-group">
-    <label class="sr-only" for="adduserPassword">Password</label>
+  <div>
+    <label class="visually-hidden" for="adduserPassword">Password</label>
     <input type="password" class="form-control" id="adduserPassword" placeholder="Password">
   </div>
-  <div class="form-group">
-    <select class="form-control" id="adduserPrivs">
+  <div>
+    <select class="form-select" id="adduserPrivs">
       <option value="">Normal User</option>
       <option value="admin">Administrator</option>
     </select>
   </div>
-  <div class="form-group">
-      <label class="sr-only" for="adduserQuota">Quota</label>
+  <div>
+      <label class="visually-hidden" for="adduserQuota">Quota</label>
       <input type="text" class="form-control" id="adduserQuota" placeholder="Quota" style="width:5em;" value="0">
   </div>
   <button type="submit" class="btn btn-primary">Add User</button>
@@ -106,7 +106,7 @@
 
 <p>Usage:</p>
 
-<pre>curl -X <b>VERB</b> [-d "<b>parameters</b>"] --user {email}:{password} https://{{hostname}}/admin/mail/users[<b>action</b>]</pre>
+<pre>curl -X <b>VERB</b> [-d \"<b>parameters</b>\"] --user {email}:{password} https://{{hostname}}/admin/mail/users[<b>action</b>]</pre>
 
 <p>Brackets denote an optional argument. Please note that the POST body <code>parameters</code> must be URL-encoded.</p>
 
@@ -127,8 +127,14 @@
     <td>/remove</td>
     <td>Removes a mail user. Required POST-by parameter is <code>email</code>.</td>
 </tr>
-<tr><td>POST</td><td>/privileges/add</td> <td>Used to make a mail user an admin. Required POST-body parameters are <code>email</code> and <code>privilege=admin</code>.</td></tr>
-<tr><td>POST</td><td>/privileges/remove</td> <td>Used to remove the admin privilege from a mail user. Required POST-body parameter is <code>email</code>.</td></tr>
+<tr>
+    <td>POST</td>
+    <td>/privileges/add</td>
+    <td>Used to make a mail user an admin. Required POST-body parameters are <code>email</code> and <code>privilege=admin</code>.</td></tr>
+<tr>
+    <td>POST</td>
+    <td>/privileges/remove</td>
+    <td>Used to remove the admin privilege from a mail user. Required POST-body parameters are <code>email</code>.</td></tr>
 <tr>
     <td>GET</td>
     <td>/quota</td>
@@ -162,59 +168,73 @@ curl -X POST -d "email=new_user@mydomail.com" https://{{hostname}}/admin/mail/us
 </pre>
 
 <script>
+function heading_row(colspan) {
+  var tr = el('tr');
+  var th = el('th');
+  th.setAttribute('role', 'heading');
+  th.setAttribute('aria-level', '4');
+  th.colSpan = colspan;
+  th.style.backgroundColor = '#EEE';
+  tr.appendChild(th);
+  return tr;
+}
+
 function show_users() {
-  $('#user_table tbody').html("<tr><td colspan='2' class='text-muted'>Loading...</td></tr>")
+  q('#user_table tbody').innerHTML = "<tr><td colspan='2' class='text-muted'>Loading...</td></tr>"
   api(
     "/mail/users",
     "GET",
     { format: 'json' },
     function(r) {
-      $('#user_table tbody').html("");
+      var tbody = q('#user_table tbody');
+      tbody.innerHTML = "";
       for (var i = 0; i < r.length; i++) {
-        var hdr = $("<tr><th role='heading' aria-level='4' colspan='6' style='background-color: #EEE'></th></tr>");
-        hdr.find('th').text(r[i].domain);
-        $('#user_table tbody').append(hdr);
+        var hdr = heading_row(6);
+        hdr.querySelector('th').textContent = r[i].domain;
+        tbody.appendChild(hdr);
 
         for (var k = 0; k < r[i].users.length; k++) {
           var user = r[i].users[k];
 
-          var n = $("#user-template").clone();
-          var n2 = $("#user-extra-template").clone();
-          n.attr('id', '');
-          n2.attr('id', '');
-          $('#user_table tbody').append(n);
-          $('#user_table tbody').append(n2);
+          var n = q("#user-template").cloneNode(true);
+          var n2 = q("#user-extra-template").cloneNode(true);
+          n.removeAttribute('id');
+          n2.removeAttribute('id');
+          tbody.appendChild(n);
+          tbody.appendChild(n2);
 
-          n.addClass("account_" + user.status);
-          n2.addClass("account_" + user.status);
+          n.classList.add("account_" + user.status);
+          n2.classList.add("account_" + user.status);
 
-          n.attr('data-email', user.email);
-          n.attr('data-quota', user.quota);
-          n.find('.address').text(user.email);
-          n.find('.box-size').text(user.box_size);
+          n.setAttribute('data-email', user.email);
+          n.setAttribute('data-quota', user.quota);
+          n.querySelector('.address').textContent = user.email;
+          n.querySelector('.box-size').textContent = user.box_size;
           if (user.box_size == '?') {
-            n.find('.box-size').attr('title', 'Mailbox size is unkown')
+            n.querySelector('.box-size').setAttribute('title', 'Mailbox size is unkown')
           }
-          n.find('.percent').text(user.percent);
-          n.find('.quota').text((user.quota == '0') ? 'unlimited' : user.quota);
-          n2.find('.restore_info tt').text(user.mailbox);
+          n.querySelector('.percent').textContent = user.percent;
+          n.querySelector('.quota').textContent = (user.quota == '0') ? 'unlimited' : user.quota;
+          n2.querySelector('.restore_info tt').textContent = user.mailbox;
 
           if (user.status == 'inactive') continue;
 
           var add_privs = ["admin"];
 
           for (var j = 0; j < user.privileges.length; j++) {
-            var p = $("<span><b><span class='name'></span></b> (<a href='#' onclick='mod_priv(this, \"remove\"); return false;' title='Remove Privilege'>remove privilege</a>) |</span>");
-            p.find('span.name').text(user.privileges[j]);
-            n.find('.privs').append(p);
+            var p = el('span');
+            p.innerHTML = "<b><span class='name'></span></b> (<a href='#' onclick='mod_priv(this, \"remove\"); return false;' title='Remove Privilege'>remove privilege</a>) |";
+            p.querySelector('span.name').textContent = user.privileges[j];
+            n.querySelector('.privs').appendChild(p);
             if (add_privs.indexOf(user.privileges[j]) >= 0)
               add_privs.splice(add_privs.indexOf(user.privileges[j]), 1);
           }
 
           for (var j = 0; j < add_privs.length; j++) {
-            var p = $("<span><a href='#' onclick='mod_priv(this, \"add\"); return false;' title='Add Privilege'>make <span class='name'></span></a> | </span>");
-            p.find('span.name').text(add_privs[j]);
-            n.find('.add-privs').append(p);
+            var p = el('span');
+            p.innerHTML = "<a href='#' onclick='mod_priv(this, \"add\"); return false;' title='Add Privilege'>make <span class='name'></span></a> | ";
+            p.querySelector('span.name').textContent = add_privs[j];
+            n.querySelector('.add-privs').appendChild(p);
           }
         }
       }
@@ -222,10 +242,10 @@ function show_users() {
 }
 
 function do_add_user() {
-  var email = $("#adduserEmail").val();
-  var pw = $("#adduserPassword").val();
-  var privs = $("#adduserPrivs").val();
-  var quota = $("#adduserQuota").val();
+  var email = q("#adduserEmail").value;
+  var pw = q("#adduserPassword").value;
+  var privs = q("#adduserPrivs").value;
+  var quota = q("#adduserQuota").value;
   api(
     "/mail/users/add",
     "POST",
@@ -237,7 +257,7 @@ function do_add_user() {
     },
     function(r) {
       // Responses are multiple lines of pre-formatted text.
-      show_modal_error("Add User", $("<pre/>").text(r));
+      show_modal_error("Add User", pre_elem(r));
       show_users()
     },
     function(r) {
@@ -247,15 +267,17 @@ function do_add_user() {
 }
 
 function users_set_password(elem) {
-  var email = $(elem).parents('tr').attr('data-email');
+  var email = elem.closest('tr').getAttribute('data-email');
 
   var yourpw = "";
   if (api_credentials != null && email == api_credentials.username)
     yourpw = "<p class='text-danger'>If you change your own password, you will be logged out of this control panel and will need to log in again.</p>";
 
+  var msg = el('div');
+  msg.innerHTML = "<p>Set a new password for <b>" + email + "</b>?</p> <p><label for='users_set_password_pw' style='display: block; font-weight: normal'>New Password:</label><input type='password' id='users_set_password_pw'></p><p><small>Passwords must be at least eight characters and may not contain spaces.</small>" + yourpw + "</p>";
   show_modal_confirm(
     "Set Password",
-    $("<p>Set a new password for <b>" + email + "</b>?</p> <p><label for='users_set_password_pw' style='display: block; font-weight: normal'>New Password:</label><input type='password' id='users_set_password_pw'></p><p><small>Passwords must be at least eight characters and may not contain spaces.</small>" + yourpw + "</p>"),
+    msg,
     "Set Password",
     function() {
       api(
@@ -263,11 +285,11 @@ function users_set_password(elem) {
         "POST",
         {
           email: email,
-          password: $('#users_set_password_pw').val()
+          password: q('#users_set_password_pw').value
         },
         function(r) {
           // Responses are multiple lines of pre-formatted text.
-          show_modal_error("Set Password", $("<pre/>").text(r));
+          show_modal_error("Set Password", pre_elem(r));
         },
         function(r) {
           show_modal_error("Set Password", r);
@@ -276,17 +298,19 @@ function users_set_password(elem) {
 }
 
 function users_set_quota(elem) {
-    var email = $(elem).parents('tr').attr('data-email');
-    var quota = $(elem).parents('tr').attr('data-quota');
+    var email = elem.closest('tr').getAttribute('data-email');
+    var quota = elem.closest('tr').getAttribute('data-quota');
 
-    show_modal_confirm(
-        "Set Quota",
-        $("<p>Set quota for <b>" + email + "</b>?</p>" +
+    var msg = el('div');
+    msg.innerHTML = "<p>Set quota for <b>" + email + "</b>?</p>" +
             "<p>" +
             "<label for='users_set_quota' style='display: block; font-weight: normal'>Quota:</label>" +
             "<input type='text' id='users_set_quota' value='" + quota + "'></p>" +
             "<p><small>Quotas may not contain any spaces or commas.  Suffixes of G (gigabytes) and M (megabytes) are allowed.</small></p>" +
-            "<p><small>For unlimited storage enter 0 (zero)</small></p>"),
+            "<p><small>For unlimited storage enter 0 (zero)</small></p>";
+    show_modal_confirm(
+        "Set Quota",
+        msg,
         "Set Quota",
         function() {
             api(
@@ -294,7 +318,7 @@ function users_set_quota(elem) {
                 "POST",
                 {
                     email: email,
-                    quota: $('#users_set_quota').val()
+                    quota: q('#users_set_quota').value
                 },
                 function(r) {
                     show_users();
@@ -306,7 +330,7 @@ function users_set_quota(elem) {
 }
 
 function users_remove(elem) {
-  var email = $(elem).parents('tr').attr('data-email');
+  var email = elem.closest('tr').getAttribute('data-email');
 
   // can't remove yourself
   if (api_credentials != null && email == api_credentials.username) {
@@ -314,9 +338,11 @@ function users_remove(elem) {
     return;
   }
 
+  var msg = el('div');
+  msg.innerHTML = "<p>Are you sure you want to archive <b>" + email + "</b>?</p> <p>The user's mailboxes will not be deleted (you can do that later), but the user will no longer be able to log into any services on this machine.</p>";
   show_modal_confirm(
     "Archive User",
-    $("<p>Are you sure you want to archive <b>" + email + "</b>?</p> <p>The user's mailboxes will not be deleted (you can do that later), but the user will no longer be able to log into any services on this machine.</p>"),
+    msg,
     "Archive",
     function() {
       api(
@@ -327,7 +353,7 @@ function users_remove(elem) {
         },
         function(r) {
           // Responses are multiple lines of pre-formatted text.
-          show_modal_error("Remove User", $("<pre/>").text(r));
+          show_modal_error("Remove User", pre_elem(r));
           show_users();
         },
         function(r) {
@@ -337,8 +363,8 @@ function users_remove(elem) {
 }
 
 function mod_priv(elem, add_remove) {
-  var email = $(elem).parents('tr').attr('data-email');
-  var priv = $(elem).parents('td').find('.name').text();
+  var email = elem.closest('tr').getAttribute('data-email');
+  var priv = elem.closest('td').querySelector('.name').textContent;
 
   // can't remove your own admin access
   if (priv == "admin" && add_remove == "remove" && api_credentials != null && email == api_credentials.username) {
@@ -347,9 +373,11 @@ function mod_priv(elem, add_remove) {
   }
 
   var add_remove1 = add_remove.charAt(0).toUpperCase() + add_remove.substring(1);
+  var msg = el('div');
+  msg.innerHTML = "<p>Are you sure you want to " + add_remove + " the " + priv + " privilege for <b>" + email + "</b>?</p>";
   show_modal_confirm(
     "Modify Privileges",
-    $("<p>Are you sure you want to " + add_remove + " the " + priv + " privilege for <b>" + email + "</b>?</p>"),
+    msg,
     add_remove1,
     function() {
       api(

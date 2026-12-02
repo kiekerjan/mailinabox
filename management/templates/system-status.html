@@ -37,7 +37,7 @@
 </style>
 
 <div class="row">
-	<div class="col-md-push-9 col-md-3">
+	<div class="col-md-3 order-md-2">
 
 <div id="system-reboot-required" style="display: none; margin-bottom: 1em;">
 	<button type="button" class="btn btn-danger" onclick="confirm_reboot(); return false;">Reboot Box</button>
@@ -50,7 +50,7 @@
 </div>
 
 	</div> <!-- /col -->
-	<div class="col-md-pull-3 col-md-8">
+	<div class="col-md-8 order-md-1">
 
           <div id="system-checks-summary">
           </div>
@@ -67,10 +67,10 @@
 
 <script>
 function show_system_status() {
-  const summary = $('#system-checks-summary');
-  summary.html("");
+  const summary = q('#system-checks-summary');
+  summary.innerHTML = "";
 
-  $('#system-checks tbody').html("<tr><td colspan='2' class='text-muted'>Loading...</td></tr>")
+  q('#system-checks tbody').innerHTML = "<tr><td colspan='2' class='text-muted'>Loading...</td></tr>"
 
   api(
     "/system/privacy",
@@ -78,9 +78,9 @@ function show_system_status() {
     { },
     function(r) {
       current_privacy_setting = r;
-      $('#system-privacy-setting').show();
-      $('#system-privacy-setting a span').text(r ? "Enable" : "Disable");
-      $('#system-privacy-setting p').toggle(r);
+      show_elem(q('#system-privacy-setting'));
+      q('#system-privacy-setting a span').textContent = r ? "Enable" : "Disable";
+      toggle_visibility(q('#system-privacy-setting p'), r);
     });
 
   api(
@@ -88,9 +88,9 @@ function show_system_status() {
     "GET",
     { },
     function(r) {
-      $('#system-reboot-required').show(); // show when r becomes available
-      $('#system-reboot-required').find('button').toggle(r);
-      $('#system-reboot-required').find('div').toggle(!r);
+      show_elem(q('#system-reboot-required')); // show when r becomes available
+      toggle_visibility(q('#system-reboot-required button'), r);
+      toggle_visibility(q('#system-reboot-required div'), !r);
     });
 
   api(
@@ -98,7 +98,7 @@ function show_system_status() {
     "POST",
     { },
     function(r) {
-      $('#system-checks tbody').html("");
+      q('#system-checks tbody').innerHTML = "";
       const ok_symbol = "✓";
       const error_symbol = "✖";
       const warning_symbol = "?";
@@ -106,46 +106,64 @@ function show_system_status() {
       let count_by_status = { ok: 0, error: 0, warning: 0 };
 
       for (var i = 0; i < r.length; i++) {
-        var n = $("<tr><td class='status'/><td class='message'><p style='margin: 0'/><div class='extra'/><a class='showhide' href='#'/></tr>");
-        if (i == 0) n.addClass('first')
+        var n = el('tr');
+        var td_status = el('td', 'status');
+        var td_message = el('td', 'message');
+        var p = el('p'); p.style.margin = '0';
+        var div_extra = el('div', 'extra');
+        var a_showhide = el('a', 'showhide'); a_showhide.href = '#';
+        td_message.appendChild(p); td_message.appendChild(div_extra); td_message.appendChild(a_showhide);
+        n.appendChild(td_status); n.appendChild(td_message);
+        if (i == 0) n.classList.add('first')
         if (r[i].type == "heading")
-                n.addClass(r[i].type)
+                n.classList.add(r[i].type)
         else
-                n.addClass("status-" + r[i].type)
+                n.classList.add("status-" + r[i].type)
 
-        if (r[i].type == "ok") n.find('td.status').text(ok_symbol);
-        if (r[i].type == "error") n.find('td.status').text(error_symbol);
-        if (r[i].type == "warning") n.find('td.status').text(warning_symbol);
+        if (r[i].type == "ok") td_status.textContent = ok_symbol;
+        if (r[i].type == "error") td_status.textContent = error_symbol;
+        if (r[i].type == "warning") td_status.textContent = warning_symbol;
         count_by_status[r[i].type]++;
 
-        n.find('td.message p').text(r[i].text)
-        $('#system-checks tbody').append(n);
+        td_message.querySelector('p').textContent = r[i].text;
+        q('#system-checks tbody').appendChild(n);
 
         if (r[i].extra.length > 0) {
-          n.find('a.showhide').show().text("show more").click(function() {
-            $(this).hide();
-            $(this).parent().find('.extra').fadeIn();
+          show_elem(a_showhide);
+          a_showhide.textContent = "show more";
+          a_showhide.addEventListener('click', function() {
+            this.style.display = "none";
+            this.parentElement.querySelector('.extra').style.display = "block";
             return false;
           });
         }
 
         for (var j = 0; j < r[i].extra.length; j++) {
 
-          var m = $("<div/>").text(r[i].extra[j].text)
+          var m = el('div');
+          m.textContent = r[i].extra[j].text;
           if (r[i].extra[j].monospace)
-            m.addClass("pre");
-          n.find('> td.message > div').append(m);
+            m.classList.add("pre");
+          div_extra.appendChild(m);
         }
       }
 
       // Summary counts
-      summary.html("Summary: ");
+      summary.innerHTML = "Summary: ";
       if (count_by_status['error'] + count_by_status['warning'] == 0) {
-        summary.append($('<span class="summary-ok"/>').text(`All ${count_by_status['ok']} ${ok_symbol} OK`));
+        var s = el('span', "summary-ok");
+        s.textContent = `All ${count_by_status['ok']} ${ok_symbol} OK`;
+        summary.appendChild(s);
       } else {
-        summary.append($('<span class="summary-ok"/>').text(`${count_by_status['ok']} ${ok_symbol} OK, `));
-        summary.append($('<span class="summary-error"/>').text(`${count_by_status['error']} ${error_symbol} Error, `));
-        summary.append($('<span class="summary-warning"/>').text(`${count_by_status['warning']} ${warning_symbol} Warning`));
+        var s = el('span', "summary-ok");
+        s.textContent = `${count_by_status['ok']} ${ok_symbol} OK, `;
+        summary.appendChild(s);
+        var s = el('span', "summary-error");
+        s.textContent = `${count_by_status['error']} ${error_symbol} Error, `;
+        summary.appendChild(s);
+        var s = el('span', "summary-warning");
+        s.textContent = `${count_by_status['warning']} ${warning_symbol} Warning`;
+        summary.appendChild(s);
       }
     })
 }
@@ -165,9 +183,11 @@ function enable_privacy(status) {
 }
 
 function confirm_reboot() {
+  var msg = el('div');
+  msg.innerHTML = "<p>This will reboot your Mail-in-a-Box <code>{{hostname}}</code>.</p> <p>Until the machine is fully restarted, your users will not be able to send and receive email, and you will not be able to connect to this control panel or with SSH. The reboot cannot be cancelled.</p>";
   show_modal_confirm(
     "Reboot",
-    $("<p>This will reboot your Mail-in-a-Box <code>{{hostname}}</code>.</p> <p>Until the machine is fully restarted, your users will not be able to send and receive email, and you will not be able to connect to this control panel or with SSH. The reboot cannot be cancelled.</p>"),
+    msg,
     "Reboot Now",
     function() {
       api(
@@ -176,7 +196,10 @@ function confirm_reboot() {
         { },
         function(r) {
           var msg = "<p>Please reload this page after a minute or so.</p>";
-          if (r) msg = "<p>The reboot command said:</p> <pre>" + $("<pre/>").text(r).html() + "</pre>"; // successful reboots don't produce any output; the output must be HTML-escaped
+          if (r) {
+            var pre = pre_elem(r); // successful reboots don't produce any output; the output must be HTML-escaped
+            msg = "<p>The reboot command said:</p> <pre>" + pre.innerHTML + "</pre>";
+          }
           show_modal_error("Reboot", msg);
         });
     });

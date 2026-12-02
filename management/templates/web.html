@@ -44,19 +44,29 @@ function show_web() {
     {
     },
     function(domains) {
-	var tb = $('#web_domains_existing tbody');
-	tb.text('');
+	var tb = q('#web_domains_existing tbody');
+	tb.textContent = '';
 	for (var i = 0; i < domains.length; i++) {
 		if (!domains[i].static_enabled) continue;
-		var row = $("<tr><th scope='colgroup' class='domain'><a href=''></a></th><td class='directory'><tt/></td> <td class='change-root hidden'><button class='btn btn-default btn-xs' onclick='show_change_web_root(this)'>Change</button></td></tr>");
-		tb.append(row);
-		row.attr('data-domain', domains[i].domain);
-		row.attr('data-custom-web-root', domains[i].custom_root);
-		row.find('.domain a').text('https://' + domains[i].domain);
-		row.find('.domain a').attr('href', 'https://' + domains[i].domain);
-		row.find('.directory tt').text(domains[i].root);
+		var row = el('tr');
+		var th = el('th'); th.setAttribute('scope', 'colgroup'); th.className = 'domain';
+		var a = el('a'); a.href = ''; th.appendChild(a);
+		var td_dir = el('td', 'directory');
+		var tt = el('tt'); td_dir.appendChild(tt);
+		var td_change = el('td', 'change-root d-none');
+		var btn = el('button', 'btn btn-secondary btn-sm');
+		btn.setAttribute('onclick', 'show_change_web_root(this)');
+		btn.textContent = 'Change';
+		td_change.appendChild(btn);
+		row.appendChild(th); row.appendChild(td_dir); row.appendChild(td_change);
+		tb.appendChild(row);
+		row.setAttribute('data-domain', domains[i].domain);
+		row.setAttribute('data-custom-web-root', domains[i].custom_root);
+		row.querySelector('.domain a').textContent = 'https://' + domains[i].domain;
+		row.querySelector('.domain a').href = 'https://' + domains[i].domain;
+		row.querySelector('.directory tt').textContent = domains[i].root;
 		if (domains[i].root != domains[i].custom_root)
-			row.find('.change-root').removeClass('hidden');
+			row.querySelector('.change-root').classList.remove('d-none');
 	}
 
     });
@@ -72,17 +82,20 @@ function do_web_update() {
       if (data == "")
         data = "Nothing changed.";
       else
-        data = $("<pre/>").text(data);
+        data = pre_elem(data);
       show_modal_error("Web Update", data, function() { show_web() });
     });
 }
 
 function show_change_web_root(elem) {
-  var domain = $(elem).parents('tr').attr('data-domain');
-  var root = $(elem).parents('tr').attr('data-custom-web-root');
+  var tr = elem.closest('tr');
+  var domain = tr.getAttribute('data-domain');
+  var root = tr.getAttribute('data-custom-web-root');
+  var msg = el('div');
+  msg.innerHTML = '<p>You can change the static directory for <tt>' + domain + '</tt> to:</p> <p><tt>' + root + '</tt></p> <p>First create this directory on the server. Then click Update to scan for the directory and update web settings.</p>';
   show_modal_confirm(
     'Change Root Directory for ' + domain,
-    $('<p>You can change the static directory for <tt>' + domain + '</tt> to:</p> <p><tt>' + root + '</tt></p> <p>First create this directory on the server. Then click Update to scan for the directory and update web settings.</p>'),
+    msg,
     'Update',
     function() { do_web_update(); });
 }

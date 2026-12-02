@@ -36,7 +36,7 @@
               margin-bottom: 13px;
               margin-top: 30px;
             }
-            .panel-heading h3 {
+            .card-header h3 {
               border: none;
               padding: 0;
               margin: 0;
@@ -49,6 +49,11 @@
             }
             h4:first-child {
               margin-top: 6px;
+            }
+
+            /* Bootstrap 5 dropped the .small class; keep the old look. */
+            .small {
+              font-size: .875em;
             }
 
             .admin_panel {
@@ -79,7 +84,7 @@
         }
 
         /* Revert the invert for the navbar */
-        button, div.navbar {
+        button, nav.navbar {
           filter: invert(100%) hue-rotate(180deg);
         }
 
@@ -89,33 +94,27 @@
         }
       }
         </style>
-        <link rel="stylesheet" href="/admin/assets/bootstrap/css/bootstrap-theme.min.css">
     </head>
     <body>
 
     <!--[if lt IE 8]><p>Internet Explorer version 8 or any modern web browser is required to use this website, sorry.<![endif]-->
     <!--[if gt IE 7]><!-->
 
-    <div class="navbar navbar-inverse navbar-static-top" role="navigation">
+    <nav class="navbar navbar-expand-md navbar-dark bg-dark">
       <div class="container">
-        <div class="navbar-header">
-          <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target=".navbar-collapse">
-            <span class="sr-only">Toggle navigation</span>
-            <span class="icon-bar"></span>
-            <span class="icon-bar"></span>
-            <span class="icon-bar"></span>
-          </button>
-          <a class="navbar-brand" href="#">{{hostname}}</a>
-        </div>
-        <div class="navbar-collapse collapse">
-          <ul class="nav navbar-nav">
+        <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbarContent" aria-controls="navbarContent" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <a class="navbar-brand" href="#">{{hostname}}</a>
+        <div class="collapse navbar-collapse" id="navbarContent">
+          <ul class="navbar-nav">
             <li class="dropdown if-logged-in-admin">
-              <a href="#" class="dropdown-toggle" data-toggle="dropdown">System <b class="caret"></b></a>
+              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown">System</a>
               <ul class="dropdown-menu">
                 <li><a href="#system_status">Status Checks</a></li>
                 <li><a href="#tls">TLS (SSL) Certificates</a></li>
                 <li><a href="#system_backup">Backup Status</a></li>
-                <li class="divider"></li>
+                <li><hr class="dropdown-divider"></li>
                 <li class="dropdown-header">Advanced Pages</li>
                 <li><a href="#custom_dns">Custom DNS</a></li>
                 <li><a href="#external_dns">External DNS</a></li>
@@ -125,12 +124,12 @@
             </li>
             <li><a href="#mail-guide" class="if-logged-in-not-admin">Mail</a></li>
             <li class="dropdown if-logged-in-admin">
-              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Mail &amp; Users <b class="caret"></b></a>
+              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown">Mail &amp; Users</a>
               <ul class="dropdown-menu">
                 <li><a href="#mail-guide">Instructions</a></li>
                 <li><a href="#users">Users</a></li>
                 <li><a href="#aliases">Aliases</a></li>
-                <li class="divider"></li>
+                <li><hr class="dropdown-divider"></li>
                 <li class="dropdown-header">Your Account</li>
                 <li><a href="#mfa">Two-Factor Authentication</a></li>
               </ul>
@@ -138,12 +137,12 @@
             <li><a href="#sync_guide" class="if-logged-in">Contacts/Calendar</a></li>
             <li><a href="#web" class="if-logged-in-admin">Web</a></li>
           </ul>
-          <ul class="nav navbar-nav navbar-right">
+          <ul class="navbar-nav ms-auto">
             <li class="if-logged-in"><a href="#" onclick="do_logout(); return false;" style="color: white">Log out</a></li>
           </ul>
         </div><!--/.navbar-collapse -->
       </div>
-    </div>
+    </nav>
 
     <div class="container">
       <div id="panel_welcome" class="admin_panel">
@@ -224,43 +223,64 @@
           <div class="modal-dialog modal-sm">
             <div class="modal-content">
               <div class="modal-header">
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close Dialog">&times;</button>
                 <h4 class="modal-title" id="errorModalTitle"> </h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close Dialog"></button>
               </div>
               <div class="modal-body">
                 <p> </p>
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn btn-default" data-dismiss="modal">OK</button>
-                <button type="button" class="btn btn-danger" data-dismiss="modal">Yes</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">OK</button>
+                <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Yes</button>
               </div>
             </div>
           </div>
         </div>
 
-        <script src="/admin/assets/jquery.min.js"></script>
-        <script src="/admin/assets/bootstrap/js/bootstrap.min.js"></script>
+        <script src="/admin/assets/bootstrap/js/bootstrap.bundle.min.js"></script>
 
         <script>
+// --- Tiny DOM helpers (replace the jQuery API used across the panels) ---
+
+function q(sel, root) { return (root || document).querySelector(sel); }
+function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function el(tag, className) {
+  var e = document.createElement(tag);
+  if (className) e.className = className;
+  return e;
+}
+// Like jQuery .show(): clear any inline hiding, restoring the stylesheet default.
+function show_elem(e) {
+  e.style.display = "";
+  if (window.getComputedStyle(e).display === "none") e.style.display = "block";
+}
+function hide_elem(e) { e.style.display = "none"; }
+function toggle_visibility(e, on) { if (on) show_elem(e); else hide_elem(e); }
+// Build a <pre> with text content (safe against HTML injection).
+function pre_elem(text) { var e = el("pre"); e.textContent = text; return e; }
+
 var global_modal_state = null;
 var global_modal_funcs = null;
+var global_modal = null;
 
-$(function() {
-  $('#global_modal').on('shown.bs.modal', function (e) {
+document.addEventListener('DOMContentLoaded', function() {
+  global_modal = bootstrap.Modal.getOrCreateInstance(q('#global_modal'));
+
+  q('#global_modal').addEventListener('shown.bs.modal', function (e) {
     // set focus to first input in the global modal's body
-    var input = $('#global_modal .modal-body input');
-    if (input.length > 0) $(input[0]).focus();
+    var input = q('#global_modal .modal-body input');
+    if (input) input.focus();
   })
-  $('#global_modal .btn-danger').click(function() {
+  q('#global_modal .btn-danger').addEventListener('click', function() {
     // Don't take action now. Wait for the modal to be totally hidden
     // so that we don't attempt to show another modal while this one
     // is closing.
     global_modal_state = 0; // OK
   })
-  $('#global_modal .btn-default').click(function() {
+  q('#global_modal .btn-secondary').addEventListener('click', function() {
     global_modal_state = 1; // Cancel
   })
-  $('#global_modal').on('hidden.bs.modal', function (e) {
+  q('#global_modal').addEventListener('hidden.bs.modal', function (e) {
     // do the cancel function
     if (global_modal_state == null) global_modal_state = 1; // cancel if the user hit ESC or clicked outside of the modal
     if (global_modal_funcs && global_modal_funcs[global_modal_state])
@@ -269,82 +289,141 @@ $(function() {
 })
 
 function show_modal_error(title, message, callback) {
-  $('#global_modal h4').text(title);
-  $('#global_modal .modal-body').html("<p/>");
-  if (typeof question == 'string') {
-    $('#global_modal p').text(message);
-    $('#global_modal .modal-dialog').addClass("modal-sm");
+  q('#global_modal h4').textContent = title;
+  q('#global_modal .modal-body').innerHTML = "<p></p>";
+  var p = q('#global_modal p');
+  if (typeof message == 'string') {
+    p.innerHTML = message;
   } else {
-    $('#global_modal p').html("").append(message);
-    $('#global_modal .modal-dialog').removeClass("modal-sm");
+    p.innerHTML = "";
+    p.appendChild(message);
   }
-  $('#global_modal .btn-default').show().text("OK");
-  $('#global_modal .btn-danger').hide();
+  var btn_ok = q('#global_modal .btn-secondary');
+  btn_ok.style.display = "";
+  btn_ok.textContent = "OK";
+  q('#global_modal .btn-danger').style.display = "none";
   global_modal_funcs = [callback, callback];
   global_modal_state = null;
-  $('#global_modal').modal({});
+  global_modal.show();
   return false; // handy when called from onclick
 }
 
 function show_modal_confirm(title, question, verb, yes_callback, cancel_callback) {
-  $('#global_modal h4').text(title);
+  q('#global_modal h4').textContent = title;
+  var p = q('#global_modal .modal-body');
   if (typeof question == 'string') {
-    $('#global_modal .modal-dialog').addClass("modal-sm");
-    $('#global_modal .modal-body').html("<p/>");
-    $('#global_modal p').text(question);
+    q('#global_modal .modal-dialog').classList.add("modal-sm");
+    p.innerHTML = "<p></p>";
+    q('#global_modal p').textContent = question;
   } else {
-    $('#global_modal .modal-dialog').removeClass("modal-sm");
-    $('#global_modal .modal-body').html("").append(question);
+    q('#global_modal .modal-dialog').classList.remove("modal-sm");
+    p.innerHTML = "";
+    p.appendChild(question);
   }
+  var btn_cancel = q('#global_modal .btn-secondary');
+  var btn_yes = q('#global_modal .btn-danger');
   if (typeof verb == 'string') {
-    $('#global_modal .btn-default').show().text("Cancel");
-    $('#global_modal .btn-danger').show().text(verb);
+    btn_cancel.style.display = "";
+    btn_cancel.textContent = "Cancel";
+    btn_yes.style.display = "";
+    btn_yes.textContent = verb;
   } else {
-    $('#global_modal .btn-default').show().text(verb[1]);
-    $('#global_modal .btn-danger').show().text(verb[0]);
+    btn_cancel.style.display = "";
+    btn_cancel.textContent = verb[1];
+    btn_yes.style.display = "";
+    btn_yes.textContent = verb[0];
   }
   global_modal_funcs = [yes_callback, cancel_callback];
   global_modal_state = null;
-  $('#global_modal').modal({});
+  global_modal.show();
   return false; // handy when called from onclick
 }
 
 var ajax_num_executing_requests = 0;
 function ajax_with_indicator(options) {
-  setTimeout("if (ajax_num_executing_requests > 0) $('#ajax_loading_indicator').fadeIn()", 100);
+  setTimeout(function() {
+    if (ajax_num_executing_requests > 0)
+      q('#ajax_loading_indicator').style.display = "block";
+  }, 100);
   function hide_loading_indicator() {
     ajax_num_executing_requests--;
     if (ajax_num_executing_requests == 0)
-      $('#ajax_loading_indicator').stop(true).hide(); // stop() prevents an ongoing fade from causing the thing to be shown again after this call
+      q('#ajax_loading_indicator').style.display = "none";
   }
   var old_success = options.success;
   var old_error = options.error;
-  options.success = function(data) {
-    hide_loading_indicator();
-    if (data.status == "error")
-      show_modal_error("Error", data.message);
-    else if (old_success)
-      old_success(data);
+
+  var url = options.url;
+  var init = {
+    method: options.method || "GET",
+    headers: Object.assign({}, options.headers),
+    cache: "no-store"
   };
-  options.error = function(jqxhr) {
+  if (options.data !== undefined && options.data !== null) {
+    if (typeof options.data == "string") {
+      // the custom DNS api sends raw POST/PUT bodies --- not URL-encoded
+      if (init.method != "GET" && init.method != "HEAD") {
+        init.body = options.data;
+        init.headers["Content-Type"] = "text/plain; charset=ascii";
+      }
+    } else if (init.method == "GET" || init.method == "HEAD") {
+      var qs = new URLSearchParams(options.data).toString();
+      if (qs) url += (url.indexOf("?") >= 0 ? "&" : "?") + qs;
+    } else {
+      init.body = new URLSearchParams(options.data).toString();
+      init.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
+    }
+  }
+
+  // We don't store user credentials in a cookie to avoid the hassle of CSRF
+  // attacks. The Authorization header only gets set in our AJAX calls triggered
+  // by user actions.
+  if (api_credentials)
+    init.headers["Authorization"] = 'Basic ' + base64encode(api_credentials.username + ':' + api_credentials.session_key);
+
+  fetch(url, init).then(function(res) {
+    return res.text().then(function(text) {
+      var xhr = { status: res.status, statusText: res.statusText, responseText: text };
+      var ct = res.headers.get("content-type") || "";
+      var data = text;
+      if (ct.indexOf("json") >= 0) {
+        try { data = JSON.parse(text); } catch (_) {}
+      }
+      if (res.ok) {
+        hide_loading_indicator();
+        if (data && typeof data == "object" && data.status == "error")
+          show_modal_error("Error", data.message);
+        else if (old_success)
+          old_success(data);
+      } else {
+        hide_loading_indicator();
+        if (options.statusCode && options.statusCode[res.status])
+          options.statusCode[res.status](xhr);
+        if (!old_error)
+          show_modal_error("Error", "Something went wrong, sorry.")
+        else
+          old_error(xhr.responseText, xhr);
+      }
+    });
+  }).catch(function(err) {
     hide_loading_indicator();
+    var xhr = { status: 0, statusText: String(err), responseText: String(err) };
     if (!old_error)
       show_modal_error("Error", "Something went wrong, sorry.")
     else
-      old_error(jqxhr.responseText, jqxhr);
-  };
+      old_error(xhr.responseText, xhr);
+  });
   ajax_num_executing_requests++;
-  $.ajax(options);
   return false; // handy when called from onclick
+}
+
+function base64encode(input) {
+  // UTF-8 encode first, so each "byte" fed to btoa is 0-255
+  return btoa(unescape(encodeURIComponent(input)));
 }
 
 var api_credentials = null;
 function api(url, method, data, callback, callback_error, headers) {
-  function base64encode(input) {
-    // UTF-8 encode first, so each "byte" fed to btoa is 0-255
-    return btoa(unescape(encodeURIComponent(input)));
-  }
-
   function default_error(text, xhr) {
     if (xhr.status != 403) // else handled below
       show_modal_error("Error", "Something went wrong, sorry.")
@@ -353,22 +432,8 @@ function api(url, method, data, callback, callback_error, headers) {
   ajax_with_indicator({
     url: "/admin" + url,
     method: method,
-    cache: false,
     data: data,
     headers: headers,
-    // the custom DNS api sends raw POST/PUT bodies --- prevent URL-encoding
-    processData: typeof data != "string",
-    mimeType: typeof data == "string" ? "text/plain; charset=ascii" : null,
-
-    beforeSend: function(xhr) {
-      // We don't store user credentials in a cookie to avoid the hassle of CSRF
-      // attacks. The Authorization header only gets set in our AJAX calls triggered
-      // by user actions.
-      if (api_credentials)
-        xhr.setRequestHeader(
-          'Authorization',
-          'Basic ' + base64encode(api_credentials.username + ':' + api_credentials.session_key));
-    },
     success: callback,
     error: callback_error || default_error,
     statusCode: {
@@ -416,8 +481,8 @@ function show_panel(panelid) {
     panelid = panelid.getAttribute('href').substring(1);
   }
 
-  $('.admin_panel').hide();
-  $('#panel_' + panelid).show();
+  qa('.admin_panel').forEach(hide_elem);
+  show_elem(q('#panel_' + panelid));
   if (window["show_" + panelid])
     window["show_" + panelid]();
 
@@ -430,7 +495,7 @@ window.onhashchange = function() {
   show_panel(panelid);
 };
 
-$(function() {
+document.addEventListener('DOMContentLoaded', function() {
   // Recall saved user credentials.
   try {
     if (typeof sessionStorage != 'undefined' && sessionStorage.getItem("miab-cp-credentials"))

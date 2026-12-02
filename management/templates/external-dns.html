@@ -35,8 +35,7 @@
 <p>If you do so, you are responsible for keeping your DNS entries up to date! If you previously enabled DNSSEC on your domain name by setting a DS record at your registrar, you will likely have to turn it off before changing nameservers.</p>
 
 
-<p class="alert" role="alert">
-	<span class="glyphicon glyphicon-info-sign"></span>
+<p class="alert alert-info" role="alert">
 	You may encounter zone file errors when attempting to create a TXT record with a long string.
 	<a href="https://tools.ietf.org/html/rfc4408#section-3.1.3">RFC 4408</a> states a TXT record is allowed to contain multiple strings, and this technique can be used to construct records that would exceed the 255-byte maximum length.
 	You may need to adopt this technique when adding DomainKeys. Use a tool like <code>named-checkzone</code> to validate your zone file.
@@ -44,11 +43,11 @@
 
 <h3>Download zonefile</h3>
 <p>You can download your zonefiles here or use the table of records below.</p>
-<form class="form-inline" role="form" onsubmit="do_download_zonefile(); return false;">
-    <div class="form-group">
-        <div class="form-group">
-            <label for="downloadZonefile" class="control-label sr-only">Zone</label>
-            <select id="downloadZonefile" class="form-control" style="width: auto"> </select>
+<form class="d-flex gap-2 align-items-center" role="form" onsubmit="do_download_zonefile(); return false;">
+    <div>
+        <div>
+            <label for="downloadZonefile" class="visually-hidden">Zone</label>
+            <select id="downloadZonefile" class="form-select" style="width: auto"> </select>
         </div>
         <button type="submit" class="btn btn-primary">Download</button>
     </div>
@@ -75,53 +74,61 @@ function show_external_dns() {
     "GET",
     { },
     function(data) {
-        var zones = $('#downloadZonefile');
-        zones.text('');
+        var zones = q('#downloadZonefile');
+        zones.textContent = '';
         for (var j = 0; j < data.length; j++) {
-            zones.append($('<option/>').text(data[j]));
+            var opt = el('option');
+            opt.textContent = data[j];
+            zones.appendChild(opt);
         }
     });
 
-  $('#external_dns_settings tbody').html("<tr><td colspan='2' class='text-muted'>Loading...</td></tr>")
+  q('#external_dns_settings tbody').innerHTML = "<tr><td colspan='2' class='text-muted'>Loading...</td></tr>"
   api(
     "/dns/dump",
     "GET",
     { },
     function(zones) {
-      $('#external_dns_settings tbody').html("");
+      var tbody = q('#external_dns_settings tbody');
+      tbody.innerHTML = "";
       for (var j = 0; j < zones.length; j++) {
-        var h = $("<tr class='heading'><td colspan='3'></td></tr>");
-        h.find("td").text(zones[j][0]);
-        $('#external_dns_settings tbody').append(h);
+        var h = el('tr', 'heading');
+        var htd = el('td'); htd.colSpan = 3;
+        htd.textContent = zones[j][0];
+        h.appendChild(htd);
+        tbody.appendChild(h);
 
         var r = zones[j][1];
         for (var i = 0; i < r.length; i++) {
-          var n = $("<tr class='values'><td class='qname'/><td class='rtype'/><td class='value'/></tr>");
-          n.find('.qname').text(r[i].qname);
-          n.find('.rtype').text(r[i].rtype);
-          n.find('.value').text(r[i].value);
-          $('#external_dns_settings tbody').append(n);
+          var n = el('tr', 'values');
+          var td_q = el('td', 'qname'); td_q.textContent = r[i].qname;
+          var td_t = el('td', 'rtype'); td_t.textContent = r[i].rtype;
+          var td_v = el('td', 'value'); td_v.textContent = r[i].value;
+          n.appendChild(td_q); n.appendChild(td_t); n.appendChild(td_v);
+          tbody.appendChild(n);
 
-          var n = $("<tr class='explanation'><td colspan='3'/></tr>");
-          n.find('td').text(r[i].explanation);
-          $('#external_dns_settings tbody').append(n);
+          var n = el('tr', 'explanation');
+          var td = el('td'); td.colSpan = 3;
+          td.textContent = r[i].explanation;
+          n.appendChild(td);
+          tbody.appendChild(n);
         }
       }
     })
 }
 
 function do_download_zonefile() {
-    var zone = $('#downloadZonefile').val();
+    var zone = q('#downloadZonefile').value;
 
     api(
         "/dns/zonefile/"+ zone,
         "GET",
         {},
         function(data) {
-            show_modal_error("Download Zonefile", $("<pre/>").text(data));
+            show_modal_error("Download Zonefile", pre_elem(data));
         },
         function(err) {
-            show_modal_error("Download Zonefile (Error)", $("<pre/>").text(err));
+            show_modal_error("Download Zonefile (Error)", pre_elem(err));
         });
 }
 </script>
