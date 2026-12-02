@@ -21,10 +21,10 @@
       <table style="max-width: 400px">
       <tr><td>
         <input type="text" class="form-control" id="customdnsQname" placeholder="subdomain">
-      </td><td style="padding: 0 1em; font-weight: bold;">.</td><td>
+      </td><td class="px-3 fw-bold">.</td><td>
         <select id="customdnsZone" class="form-select"> </select>
       </td></tr></table>
-      <div class="text-info" style="margin-top: .5em">Leave the left field blank to set a record on the chosen domain name, or enter a subdomain.</div>
+      <div class="text-info mt-2">Leave the left field blank to set a record on the chosen domain name, or enter a subdomain.</div>
     </div>
   </div>
   <div class="mb-3 row">
@@ -47,7 +47,7 @@
     <label for="customdnsValue" class="col-sm-1 col-form-label">Value</label>
     <div class="col-sm-10">
       <input type="text" class="form-control" id="customdnsValue" placeholder="">
-      <div id="customdnsTypeHint" class="text-info" style="margin-top: .5em"></div>
+      <div id="customdnsTypeHint" class="text-info mt-2"></div>
     </div>
   </div>
   <div class="mb-3 row">
@@ -57,13 +57,13 @@
   </div>
 </form>
 
-<div style="text-align: right; font-size: 90%; margin-top: 1em;">
+<div class="text-end small mt-3">
   sort by:
   <a href="#" onclick="window.miab_custom_dns_data_sort_order='qname'; show_current_custom_dns_update_after_sort(); return false;">domain name</a>
   |
   <a href="#" onclick="window.miab_custom_dns_data_sort_order='created'; show_current_custom_dns_update_after_sort(); return false;">created</a>
 </div>
-<table id="custom-dns-current" class="table" style="width: auto; display: none; margin-top: 0;">
+<table id="custom-dns-current" class="table w-auto mt-0" style="display: none">
   <thead><tr>
     <th scope="col"> Domain Name</th>
     <th scope="col"> Record Type</th>

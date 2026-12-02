@@ -10,8 +10,8 @@
 <div id="ssl_provision">
 <h3>Provision certificates</h3>
 
-<div id="ssl_provision_p" style="display: none; margin-top: 1.5em">
-  <button onclick='return provision_tls_cert();' class='btn btn-primary' style="float: left; margin: 0 1.5em 1em 0;">Provision</button>
+<div id="ssl_provision_p" class="mt-4" style="display: none">
+  <button onclick='return provision_tls_cert();' class='btn btn-primary float-start me-4 mb-3'>Provision</button>
   <p>A TLS certificate can be automatically provisioned from <a href="https://letsencrypt.org/" target="_blank">Let&rsquo;s Encrypt</a>, a free TLS certificate provider, for:<br>
   <span class="text-primary"></span></p>
 </div>
@@ -23,9 +23,9 @@
 
 <h3>Certificate status</h3>
 
-<p style="margin-top: 1.5em">Certificates expire after a period of time. All certificates will be automatically renewed through <a href="https://letsencrypt.org/" target="_blank">Let&rsquo;s Encrypt</a> 14 days prior to expiration.</p>
+<p class="mt-4">Certificates expire after a period of time. All certificates will be automatically renewed through <a href="https://letsencrypt.org/" target="_blank">Let&rsquo;s Encrypt</a> 14 days prior to expiration.</p>
 
-<table id="ssl_domains" class="table" style="margin-bottom: 2em; width: auto; display: none">
+<table id="ssl_domains" class="table w-auto mb-4" style="display: none">
   <thead>
     <tr>
       <th scope="col">Domain</th>
@@ -46,13 +46,13 @@
 
 <p>Which domain are you getting a certificate for?</p>
 
-<p><select id="ssldomain" onchange="show_csr()" class="form-select" style="width: auto"></select></p>
+<p><select id="ssldomain" onchange="show_csr()" class="form-select w-auto"></select></p>
 
 <p>(A multi-domain or wildcard certificate will be automatically applied to any domains it is valid for besides the one you choose above.)</p>
 
 <p>What country are you in? This is required by some TLS certificate providers. You may leave this blank if you know your TLS certificate provider doesn't require it.</p>
 
-<p><select id="sslcc" onchange="show_csr()" class="form-select" style="width: auto">
+<p><select id="sslcc" onchange="show_csr()" class="form-select w-auto">
 	<option value="">(Select)</option>
 	{% for code, name in csr_country_codes %}
 		<option value="{{code}}">{{name}}</option>
@@ -68,10 +68,10 @@
 
   <p>The certificate provider will then provide you with a TLS/SSL certificate. They may also provide you with an intermediate chain. Paste each separately into the boxes below:</p>
 
-  <p style="margin-bottom: .5em">TLS/SSL certificate:</p>
+  <p class="mb-2">TLS/SSL certificate:</p>
   <p><textarea id="ssl_paste_cert" class="form-control" style="max-width: 40em; height: 8em" placeholder="-----BEGIN CERTIFICATE-----&#xA;stuff here&#xA;-----END CERTIFICATE-----"></textarea></p>
 
-  <p style="margin-bottom: .5em">TLS/SSL intermediate chain (if provided):</p>
+  <p class="mb-2">TLS/SSL intermediate chain (if provided):</p>
   <p><textarea id="ssl_paste_chain" class="form-control" style="max-width: 40em; height: 8em" placeholder="-----BEGIN CERTIFICATE-----&#xA;stuff here&#xA;-----END CERTIFICATE-----&#xA;-----BEGIN CERTIFICATE-----&#xA;more stuff here&#xA;-----END CERTIFICATE-----"></textarea></p>
 
   <p>After you paste in the information, click the install button.</p>

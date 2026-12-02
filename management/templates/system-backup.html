@@ -45,7 +45,7 @@
     <label for="backup-target-rsync-host" class="col-sm-2 col-form-label">Hostname</label>
     <div class="col-sm-8">
       <input type="text" placeholder="hostname.local" class="form-control" rows="1" id="backup-target-rsync-host">
-      <div class="small" style="margin-top: 2px">
+      <div class="small mt-1">
 	The hostname at your rsync provider, e.g. <tt>da2327.rsync.net</tt>.  Optionally includes a colon
 	and the provider's non-standard ssh port number, e.g. <tt>u215843.your-storagebox.de:23</tt>. 
       </div>
@@ -67,7 +67,7 @@
     <label for="ssh-pub-key" class="col-sm-2 col-form-label">Public SSH Key</label>
     <div class="col-sm-8">
       <input type="text" class="form-control" rows="1" id="ssh-pub-key" readonly>
-      <div class="small" style="margin-top: 2px">
+      <div class="small mt-1">
         Copy the Public SSH Key above, and paste it within the <tt>~/.ssh/authorized_keys</tt>
         of target user on the backup server specified above. That way you'll enable secure and
         passwordless authentication from your Mail-in-a-Box server and your backup server.
@@ -102,7 +102,7 @@
     </div>
   </div>
   <div class="mb-3 row backup-target-s3">
-    <label for="backup-target-s3-region-name" class="col-sm-2 col-form-label">S3 Region Name <span style="font-weight: normal">(if required)</span></label>
+    <label for="backup-target-s3-region-name" class="col-sm-2 col-form-label">S3 Region Name <span class="fw-normal">(if required)</span></label>
     <div class="col-sm-8">
       <input type="text" placeholder="region.name" class="form-control" rows="1" id="backup-target-s3-region-name">
     </div>
@@ -155,7 +155,7 @@
     <label for="min-age" class="col-sm-2 col-form-label">Retention Days:</label>
     <div class="col-sm-8">
       <input type="number" class="form-control" rows="1" id="min-age">
-      <div class="small" style="margin-top: 2px">This is the minimum time backup data is kept for. The box makes an incremental backup most nights, which requires that previous backups back to the most recent full backup be preserved, so backup data is often kept much longer than this setting. Full backups are made periodically when the incremental backup data size exceeds a limit.</div>
+      <div class="small mt-1">This is the minimum time backup data is kept for. The box makes an incremental backup most nights, which requires that previous backups back to the most recent full backup be preserved, so backup data is often kept much longer than this setting. Full backups are made periodically when the incremental backup data size exceeds a limit.</div>
     </div>
   </div>
   <div class="mb-3 row">
@@ -169,7 +169,7 @@
 
 <p>The backup location currently contains the backups listed below. The total size of the backups is currently <span id="backup-total-size"></span>.</p>
 
-<table id="backup-status" class="table" style="width: auto">
+<table id="backup-status" class="table w-auto">
   <thead>
     <th scope="col" colspan="2">When</th>
     <th scope="col">Type</th>

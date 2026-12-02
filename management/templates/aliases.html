@@ -19,7 +19,7 @@
         <button type="button" class="btn btn-secondary" data-mode="catchall">Catch-All</button>
         <button type="button" class="btn btn-secondary" data-mode="domainalias">Domain Alias</button>
       </div>
-      <div id="alias_mode_info" class="text-info small" style="display: none; margin: .5em 0 0 0;">
+      <div id="alias_mode_info" class="text-info small mt-2" style="display: none;">
         <span class="catchall d-none">A catch-all alias captures all otherwise unmatched email to a domain.</span>
         <span class="domainalias d-none">A domain alias forwards all otherwise unmatched email from one domain to another domain, preserving the part before the @-sign.</span>
       </div>
@@ -29,7 +29,7 @@
     <label for="addaliasAddress" class="col-sm-1 col-form-label">Alias</label>
     <div class="col-sm-10">
       <input type="email" class="form-control" id="addaliasAddress">
-      <div style="margin-top: 3px; padding-left: 3px; font-size: 90%" class="text-muted">
+      <div class="text-muted small mt-1 ps-1">
         <span class="catchall domainalias">Enter just the part of an email address starting with the @-sign.</span>
         You may use international (non-ASCII) characters for the domain part of the email address only.
       </div>
@@ -39,7 +39,7 @@
     <label for="addaliasForwardsTo" class="col-sm-1 col-form-label">Forwards To</label>
     <div class="col-sm-10">
       <textarea class="form-control" rows="3" id="addaliasForwardsTo"></textarea>
-      <div style="margin-top: 3px; padding-left: 3px; font-size: 90%">
+      <div class="small mt-1 ps-1">
         <span class="domainalias text-muted">Enter just the part of an email address starting with the @-sign.</span>
         <span class="text-danger">Only forward mail to addresses handled by this Mail-in-a-Box, since mail forwarded by aliases to other domains may be rejected or filtered by the receiver. To forward mail to other domains, create a mail user and then log into webmail for the user and create a filter rule to forward mail.</span>
       </div>
@@ -81,7 +81,7 @@
       </div>
     </fieldset>
   </div>
-  <div id="addaliasForwardsToDiv" style="margin-top: .5em; margin-left: 1.4em; display: none;">
+  <div id="addaliasForwardsToDiv" class="mt-2 ms-4" style="display: none;">
     <textarea class="form-control" rows="3" id="addaliasSenders" placeholder="one user per line or separated by commas"></textarea>
   </div>
   <div class="mb-3 row">
@@ -93,7 +93,7 @@
 </form>
 
 <h3>Existing mail aliases</h3>
-<table id="alias_table" class="table" style="width: auto">
+<table id="alias_table" class="table w-auto">
   <thead>
     <tr>
       <th scope="col" aria-label="Actions"></th>
@@ -106,7 +106,7 @@
   </tbody>
 </table>
 
-<p style="margin-top: 1.5em"><small>hostmaster@, postmaster@, admin@ and abuse@ email addresses are required on some domains.</small></p>
+<p class="mt-4"><small>hostmaster@, postmaster@, admin@ and abuse@ email addresses are required on some domains.</small></p>
 
 <div style="display: none">
   <table>
@@ -138,9 +138,9 @@
 
 <p>The email and password given to the <code>--user</code> option must be an administrative user on this system.</p>
 
-<h4 style="margin-bottom: 0">Verbs</h4>
+<h4 class="mb-0">Verbs</h4>
 
-<table class="table" style="margin-top: .5em">
+<table class="table mt-2">
 <thead><tr>
 <th scope="col"> Verb</th> <th scope="col"> Action</th><th scope="col"> </th>
 </tr></thead>
