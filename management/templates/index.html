@@ -77,10 +77,22 @@
             nav.navbar {
               background-image: linear-gradient(to bottom, #3c3c3c 0%, #222222 100%);
               border-bottom: 1px solid #080808;
+              /* Keep the menu bar above page content... */
+              position: relative;
+              z-index: 1030;
+            }
+            /* ...and its dropdown popups above the bar's own content: BS5 leaves
+               .navbar-nav .dropdown-menu at position: static below the expanded
+               breakpoint, which makes its z-index not apply. */
+            .navbar-nav .dropdown-menu {
+              position: absolute;
             }
             /* Space between the icons and the labels in the menu */
             .navbar-nav .bi {
               margin-right: .3em;
+            }
+            .dropdown-item .bi {
+              margin-right: .4em;
             }
 
       /* The below only gets used if it is supported */
@@ -123,27 +135,27 @@
             <li class="dropdown if-logged-in-admin">
               <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-gear"></span>System</a>
               <ul class="dropdown-menu">
-                <li><a href="#system_status">Status Checks</a></li>
-                <li><a href="#tls">TLS (SSL) Certificates</a></li>
-                <li><a href="#system_backup">Backup Status</a></li>
+                <li><a href="#system_status" class="dropdown-item"><span class="bi bi-activity"></span>Status Checks</a></li>
+                <li><a href="#tls" class="dropdown-item"><span class="bi bi-shield-lock"></span>TLS (SSL) Certificates</a></li>
+                <li><a href="#system_backup" class="dropdown-item"><span class="bi bi-cloud-arrow-up"></span>Backup Status</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li class="dropdown-header">Advanced Pages</li>
-                <li><a href="#custom_dns">Custom DNS</a></li>
-                <li><a href="#external_dns">External DNS</a></li>
-                <li><a href="#munin">Munin Monitoring</a></li>
-                <li><a href="#dmarc_report">DMARC Report Viewer</a></li>
+                <li><a href="#custom_dns" class="dropdown-item"><span class="bi bi-diagram-3"></span>Custom DNS</a></li>
+                <li><a href="#external_dns" class="dropdown-item"><span class="bi bi-box-arrow-up-right"></span>External DNS</a></li>
+                <li><a href="#munin" class="dropdown-item"><span class="bi bi-graph-up"></span>Munin Monitoring</a></li>
+                <li><a href="#dmarc_report" class="dropdown-item"><span class="bi bi-file-earmark-bar-graph"></span>DMARC Report Viewer</a></li>
               </ul>
             </li>
             <li><a href="#mail-guide" class="if-logged-in-not-admin"><span class="bi bi-envelope"></span>Mail</a></li>
             <li class="dropdown if-logged-in-admin">
               <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-people"></span>Mail &amp; Users</a>
               <ul class="dropdown-menu">
-                <li><a href="#mail-guide">Instructions</a></li>
-                <li><a href="#users">Users</a></li>
-                <li><a href="#aliases">Aliases</a></li>
+                <li><a href="#mail-guide" class="dropdown-item"><span class="bi bi-info-circle"></span>Instructions</a></li>
+                <li><a href="#users" class="dropdown-item"><span class="bi bi-person"></span>Users</a></li>
+                <li><a href="#aliases" class="dropdown-item"><span class="bi bi-envelope-plus"></span>Aliases</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li class="dropdown-header">Your Account</li>
-                <li><a href="#mfa">Two-Factor Authentication</a></li>
+                <li><a href="#mfa" class="dropdown-item"><span class="bi bi-key"></span>Two-Factor Authentication</a></li>
               </ul>
             </li>
             <li><a href="#sync_guide" class="if-logged-in"><span class="bi bi-person-vcard"></span>Contacts/Calendar</a></li>
