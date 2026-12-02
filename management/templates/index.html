@@ -78,6 +78,10 @@
               background-image: linear-gradient(to bottom, #3c3c3c 0%, #222222 100%);
               border-bottom: 1px solid #080808;
             }
+            /* Space between the icons and the labels in the menu */
+            .navbar-nav .bi {
+              margin-right: .3em;
+            }
 
       /* The below only gets used if it is supported */
       @media (prefers-color-scheme: dark) {
@@ -117,7 +121,7 @@
         <div class="collapse navbar-collapse" id="navbarContent">
           <ul class="navbar-nav">
             <li class="dropdown if-logged-in-admin">
-              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown">System</a>
+              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-gear"></span>System</a>
               <ul class="dropdown-menu">
                 <li><a href="#system_status">Status Checks</a></li>
                 <li><a href="#tls">TLS (SSL) Certificates</a></li>
@@ -130,9 +134,9 @@
                 <li><a href="#dmarc_report">DMARC Report Viewer</a></li>
               </ul>
             </li>
-            <li><a href="#mail-guide" class="if-logged-in-not-admin">Mail</a></li>
+            <li><a href="#mail-guide" class="if-logged-in-not-admin"><span class="bi bi-envelope"></span>Mail</a></li>
             <li class="dropdown if-logged-in-admin">
-              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown">Mail &amp; Users</a>
+              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-people"></span>Mail &amp; Users</a>
               <ul class="dropdown-menu">
                 <li><a href="#mail-guide">Instructions</a></li>
                 <li><a href="#users">Users</a></li>
@@ -142,11 +146,11 @@
                 <li><a href="#mfa">Two-Factor Authentication</a></li>
               </ul>
             </li>
-            <li><a href="#sync_guide" class="if-logged-in">Contacts/Calendar</a></li>
-            <li><a href="#web" class="if-logged-in-admin">Web</a></li>
+            <li><a href="#sync_guide" class="if-logged-in"><span class="bi bi-person-vcard"></span>Contacts/Calendar</a></li>
+            <li><a href="#web" class="if-logged-in-admin"><span class="bi bi-globe"></span>Web</a></li>
           </ul>
           <ul class="navbar-nav ms-auto">
-            <li class="if-logged-in"><a href="#" onclick="do_logout(); return false;" style="color: white">Log out</a></li>
+            <li class="if-logged-in"><a href="#" onclick="do_logout(); return false;" style="color: white"><span class="bi bi-box-arrow-right"></span>Log out</a></li>
           </ul>
         </div><!--/.navbar-collapse -->
       </div>
