@@ -94,6 +94,9 @@
             .dropdown-item .bi {
               margin-right: .4em;
             }
+            .navbar-brand .bi {
+              margin-right: .4em;
+            }
 
       /* The below only gets used if it is supported */
       @media (prefers-color-scheme: dark) {
@@ -129,11 +132,11 @@
         <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbarContent" aria-controls="navbarContent" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon"></span>
         </button>
-        <a class="navbar-brand" href="#">{{hostname}}</a>
+        <a class="navbar-brand" href="#"><span class="bi bi-envelope-at"></span>{{hostname}}</a>
         <div class="collapse navbar-collapse" id="navbarContent">
           <ul class="navbar-nav">
             <li class="dropdown if-logged-in-admin">
-              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-gear"></span>System</a>
+              <a href="#" class="nav-link dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-gear"></span>System</a>
               <ul class="dropdown-menu">
                 <li><a href="#system_status" class="dropdown-item"><span class="bi bi-activity"></span>Status Checks</a></li>
                 <li><a href="#tls" class="dropdown-item"><span class="bi bi-shield-lock"></span>TLS (SSL) Certificates</a></li>
@@ -146,9 +149,9 @@
                 <li><a href="#dmarc_report" class="dropdown-item"><span class="bi bi-file-earmark-bar-graph"></span>DMARC Report Viewer</a></li>
               </ul>
             </li>
-            <li><a href="#mail-guide" class="if-logged-in-not-admin"><span class="bi bi-envelope"></span>Mail</a></li>
+            <li><a href="#mail-guide" class="nav-link if-logged-in-not-admin"><span class="bi bi-envelope"></span>Mail</a></li>
             <li class="dropdown if-logged-in-admin">
-              <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-people"></span>Mail &amp; Users</a>
+              <a href="#" class="nav-link dropdown-toggle" data-bs-toggle="dropdown"><span class="bi bi-people"></span>Mail &amp; Users</a>
               <ul class="dropdown-menu">
                 <li><a href="#mail-guide" class="dropdown-item"><span class="bi bi-info-circle"></span>Instructions</a></li>
                 <li><a href="#users" class="dropdown-item"><span class="bi bi-person"></span>Users</a></li>
@@ -158,11 +161,11 @@
                 <li><a href="#mfa" class="dropdown-item"><span class="bi bi-key"></span>Two-Factor Authentication</a></li>
               </ul>
             </li>
-            <li><a href="#sync_guide" class="if-logged-in"><span class="bi bi-person-vcard"></span>Contacts/Calendar</a></li>
-            <li><a href="#web" class="if-logged-in-admin"><span class="bi bi-globe"></span>Web</a></li>
+            <li><a href="#sync_guide" class="nav-link if-logged-in"><span class="bi bi-person-vcard"></span>Contacts/Calendar</a></li>
+            <li><a href="#web" class="nav-link if-logged-in-admin"><span class="bi bi-globe"></span>Web</a></li>
           </ul>
           <ul class="navbar-nav ms-auto">
-            <li class="if-logged-in"><a href="#" onclick="do_logout(); return false;" style="color: white"><span class="bi bi-box-arrow-right"></span>Log out</a></li>
+            <li class="if-logged-in"><a href="#" class="nav-link" onclick="do_logout(); return false;"><span class="bi bi-box-arrow-right"></span>Log out</a></li>
           </ul>
         </div><!--/.navbar-collapse -->
       </div>
