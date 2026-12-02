@@ -2,6 +2,8 @@
 #custom-dns-current td.long {
   word-break: break-all;
 }
+/* Group header rows in the table, theme-aware for BS5 dark mode */
+th.row-header { background-color: var(--bs-tertiary-bg); }
 </style>
 
 <h2>Custom DNS</h2>
@@ -22,7 +24,7 @@
       <tr><td>
         <input type="text" class="form-control" id="customdnsQname" placeholder="subdomain">
       </td><td class="px-3 fw-bold">.</td><td>
-        <select id="customdnsZone" class="form-select"> </select>
+        <select id="customdnsZone" class="form-select w-auto"> </select>
       </td></tr></table>
       <div class="text-info mt-2">Leave the left field blank to set a record on the chosen domain name, or enter a subdomain.</div>
     </div>
@@ -154,9 +156,7 @@
 <h4>Verbs</h4>
 
 <table class="table">
-<thead><tr
-<th scope="col"> Verb</th> <th scope="col"> Usage</th>
-</tr></thead>
+<thead><tr><th scope="col">Verb</th> <th scope="col">Usage</th></tr></thead>
 <tr><td>GET</td> <td>Returns matching custom DNS records as a JSON array of objects. Each object has the keys <code>qname</code>, <code>rtype</code>, and <code>value</code>. The optional <code>qname</code> and <code>rtype</code> parameters in the request URL filter the records returned in the response. The request body (<code>-d \"...\"</code>) must be omitted.</td></tr>
 <tr><td>PUT</td> <td>Sets a custom DNS record replacing any existing records with the same <code>qname</code> and <code>rtype</code>. Use PUT (instead of POST) when you only have one value for a <code>qname</code> and <code>rtype</code>, such as typical <code>A</code> records (without round-robin).</td></tr>
 <tr><td>POST</td> <td>Adds a new custom DNS record. Use POST when you have multiple <code>TXT</code> records or round-robin <code>A</code> records. (PUT would delete previously added records.)</td></tr>
@@ -259,7 +259,7 @@ function show_current_custom_dns_update_after_sort() {
           th.setAttribute('role', 'heading');
           th.setAttribute('aria-level', '4');
           th.colSpan = 4;
-          th.style.backgroundColor = '#EEE';
+          th.classList.add('row-header');
           th.textContent = data[i].zone;
           r.appendChild(th);
           tbody.appendChild(r);

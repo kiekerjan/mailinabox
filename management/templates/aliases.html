@@ -1,6 +1,8 @@
 <style>
 #alias_table .actions > * { padding-right: 3px; }
 #alias_table .alias-auto .actions > * { display: none }
+/* Group header rows in the table, theme-aware for BS5 dark mode */
+th.row-header { background-color: var(--bs-tertiary-bg); }
 </style>
 
 <h2>Aliases</h2>
@@ -180,7 +182,7 @@ function show_aliases() {
         th.setAttribute('role', 'heading');
         th.setAttribute('aria-level', '4');
         th.colSpan = 4;
-        th.style.backgroundColor = '#EEE';
+        th.classList.add('row-header');
         th.textContent = r[i].domain;
         hdr.appendChild(th);
         tbody.appendChild(hdr);

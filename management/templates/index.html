@@ -9,6 +9,19 @@
 
         <meta name="robots" content="noindex, nofollow">
 
+        <script>
+            // Bootstrap 5 native dark mode, following the OS color scheme.
+            // Runs before the stylesheets so the page paints in the right theme.
+            (function() {
+              var mq = window.matchMedia('(prefers-color-scheme: dark)');
+              var apply = function() {
+                document.documentElement.setAttribute('data-bs-theme', mq.matches ? 'dark' : 'light');
+              };
+              apply();
+              mq.addEventListener('change', apply);
+            })();
+        </script>
+
         <link rel="stylesheet" href="/admin/assets/bootstrap/css/bootstrap.min.css">
         <link rel="stylesheet" href="/admin/assets/bootstrap-icons/font/bootstrap-icons.min.css">
         <style>
@@ -32,7 +45,7 @@
 
             h3 {
               font-size: 130%;
-              border-bottom: 1px solid black;
+              border-bottom: 1px solid var(--bs-border-color);
               padding-bottom: 3px;
               margin-bottom: 13px;
               margin-top: 30px;
@@ -98,28 +111,13 @@
               margin-right: .4em;
             }
 
-      /* The below only gets used if it is supported */
-      @media (prefers-color-scheme: dark) {
-        /* Invert invert lightness but not hue */
-        html {
-          filter: invert(100%) hue-rotate(180deg);
-        }
-
-        /* Override Bootstrap theme here to give more contrast. The black turns to white by the filter. */
-        .form-control {
-          color: black !important;
-        }
-
-        /* Revert the invert for the navbar */
-        button, nav.navbar {
-          filter: invert(100%) hue-rotate(180deg);
-        }
-
-        /* Revert the revert for the dropdowns */
-        ul.dropdown-menu {
-          filter: invert(100%) hue-rotate(180deg);
-        }
-      }
+            /* Loading overlay: translucent white in light mode, dark in dark mode */
+            #ajax_loading_indicator {
+              background-color: rgba(255, 255, 255, .75);
+            }
+            [data-bs-theme="dark"] #ajax_loading_indicator {
+              background-color: rgba(0, 0, 0, .6);
+            }
         </style>
     </head>
     <body>
@@ -239,7 +237,7 @@
       </footer>
     </div> <!-- /container -->
 
-        <div id="ajax_loading_indicator" style="display: none; position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 100000; text-align: center; background-color: rgba(255,255,255,.75)">
+        <div id="ajax_loading_indicator" style="display: none; position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 100000; text-align: center;">
           <div style="margin: 20% auto">
             <div><span class="spinner-border" role="status" aria-label="Loading"></span></div>
             <div>Loading...</div>

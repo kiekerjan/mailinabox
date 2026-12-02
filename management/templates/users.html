@@ -1,7 +1,9 @@
 <h2>Users</h2>
 
 <style>
-#user_table tr.account_inactive td.address { color: #888; text-decoration: line-through; }
+#user_table tr.account_inactive td.address { color: var(--bs-secondary-color); text-decoration: line-through; }
+/* Group header rows in the table, theme-aware for BS5 dark mode */
+th.row-header { background-color: var(--bs-tertiary-bg); }
 #user_table .actions { margin-top: .33em; font-size: 95%; }
 #user_table .account_inactive .if_active { display: none; }
 #user_table .account_active .if_inactive { display: none; }
@@ -115,7 +117,7 @@
 <h4 class="mb-0">Verbs</h4>
 
 <table class="table mt-2">
-<thead><th scope="col"> Verb</th> <th scope="col"> Action</th><th scope="col"> </th></thead>
+<thead><tr><th scope="col">Verb</th> <th scope="col">Action</th> <th scope="col"></th></tr></thead>
 <tr><td>GET</td><td><i>(none)</i></td> <td>Returns a list of existing mail users. Adding <code>?format=json</code> to the URL will give JSON-encoded results.</td></tr>
 <tr>
     <td>POST</td>
@@ -174,7 +176,7 @@ function heading_row(colspan) {
   th.setAttribute('role', 'heading');
   th.setAttribute('aria-level', '4');
   th.colSpan = colspan;
-  th.style.backgroundColor = '#EEE';
+  th.classList.add('row-header');
   tr.appendChild(th);
   return tr;
 }
