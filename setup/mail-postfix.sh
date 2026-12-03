@@ -154,11 +154,14 @@ management/editconf.py /etc/postfix/main.cf \
 # tls settings
 cp -f conf/postfix-tls.cnf /etc/postfix/tls.cnf
 
+# tls_eecdh_auto_curves: "?" announces X25519MLKEM768 in supported_groups only and
+# negotiates it via HelloRetryRequest, keeping the outbound ClientHello under one
+# MTU (1400 bytes) for MTU-limited remote MTAs.
 management/editconf.py /etc/postfix/main.cf \
 	tls_config_file=/etc/postfix/tls.cnf \
 	tls_config_name=postfix \
 	tls_preempt_cipherlist=no \
-	tls_eecdh_auto_curves="X25519MLKEM768 X25519 prime256v1 secp384r1" \
+	tls_eecdh_auto_curves="?X25519MLKEM768 X25519 prime256v1 secp384r1" \
 	tls_ffdhe_auto_groups= \
 	tls_medium_cipherlist="ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305"
 
