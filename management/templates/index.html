@@ -384,6 +384,7 @@ function ajax_with_indicator(options) {
     headers: Object.assign({}, options.headers),
     cache: "no-store"
   };
+  init.headers["X-Requested-With"] = "XMLHttpRequest";
   if (options.data !== undefined && options.data !== null) {
     if (typeof options.data == "string") {
       // the custom DNS api sends raw POST/PUT bodies --- not URL-encoded
