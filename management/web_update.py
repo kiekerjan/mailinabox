@@ -261,6 +261,12 @@ def make_domain_config(domain, templates, ssl_certificates, env):
 
 	nginx_conf_extra += '\tadd_header X-Frame-Options "SAMEORIGIN" always;\n'
 	nginx_conf_extra += "\tadd_header X-Content-Type-Options nosniff;\n"
+	# Enforced CSP. Deliberately permissive: this box serves arbitrary user
+	# websites plus webmail, munin and the admin portal (all of which use
+	# inline scripts/styles), so any enforced policy must allow everything to
+	# guarantee zero interference. Tighten per-surface later; the Report-Only
+	# header below is where stricter experiments belong.
+	nginx_conf_extra += "\tadd_header Content-Security-Policy \"default-src * data: blob: filesystem: mediastream: 'unsafe-inline' 'unsafe-eval'\" always;\n"
 	nginx_conf_extra += "\tadd_header Content-Security-Policy-Report-Only \"default-src 'self'; font-src *;img-src * data:; script-src *; style-src *;frame-ancestors 'self'\";\n"
 	nginx_conf_extra += '\tadd_header Referrer-Policy "strict-origin";\n'
 
