@@ -156,7 +156,10 @@ management/editconf.py /etc/postfix/main.cf \
 # take the value from the destination column.
 cat > /etc/postfix/sender-login-maps.cf << EOF;
 dbpath=$db_path
-query = SELECT permitted_senders FROM (SELECT permitted_senders, 0 AS priority FROM aliases WHERE source='%s' AND permitted_senders IS NOT NULL UNION SELECT destination AS permitted_senders, 1 AS priority FROM aliases WHERE source='%s' AND permitted_senders IS NULL UNION SELECT email as permitted_senders, 2 AS priority FROM users WHERE email='%s') ORDER BY priority LIMIT 1;
+# The DMARC/TLS report viewer's service mailbox is excluded so that it has no
+# sender owner and reject_authenticated_sender_login_mismatch blocks it from
+# sending mail.
+query = SELECT permitted_senders FROM (SELECT permitted_senders, 0 AS priority FROM aliases WHERE source='%s' AND permitted_senders IS NOT NULL UNION SELECT destination AS permitted_senders, 1 AS priority FROM aliases WHERE source='%s' AND permitted_senders IS NULL UNION SELECT email as permitted_senders, 2 AS priority FROM users WHERE email='%s' AND email NOT GLOB 'dmarc_viewer_[0-9a-f][0-9a-f][0-9a-f][0-9a-f]@*') ORDER BY priority LIMIT 1;
 EOF
 
 # ### Destination Validation

@@ -195,6 +195,9 @@ restart_service fail2ban
 # If there aren't any mail users yet, create one.
 source setup/firstuser.sh
 
+# Create the dedicated service mailbox for the DMARC/TLS report viewer.
+source setup/dmarc-viewer.sh
+
 # Register with Let's Encrypt, including agreeing to the Terms of Service.
 # We'd let certbot ask the user interactively, but when this script is
 # run in the recommended curl-pipe-to-bash method there is no TTY and

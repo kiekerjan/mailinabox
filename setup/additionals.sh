@@ -79,14 +79,17 @@ rm -rf "$DMARC_TMP"
 # On first installation,create configuration
 if [ ! -f /etc/default/dmarc_report ]; then
         cp conf/dmarc_report /etc/default/
-        management/editconf.py /etc/default/dmarc_report IMAP_HOST=$PRIMARY_HOSTNAME
-        
+
         cp conf/dmarc_report_viewer.service /etc/systemd/system
         systemctl daemon-reload
         hide_output systemctl enable dmarc_report_viewer.service
 fi
 
+management/editconf.py /etc/default/dmarc_report IMAP_HOST=127.0.0.1
 management/editconf.py /etc/default/dmarc_report DNS_SERVER=127.0.0.1:53
+
+# Daily self-heal of the DMARC/TLS report viewer's service mailbox.
+hide_output install -m 755 conf/cron/miab_dmarc_viewer /etc/cron.daily/
 
 restart_service dmarc_report_viewer
 

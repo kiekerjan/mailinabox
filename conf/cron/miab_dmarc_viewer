@@ -1,0 +1,3 @@
+#!/bin/bash
+# Daily self-heal of the DMARC/TLS report viewer service mailbox.
+/usr/local/lib/mailinabox/tools/dmarc_viewer_ensure.sh

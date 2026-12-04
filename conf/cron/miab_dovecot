@@ -1,2 +1,10 @@
 #!/bin/bash
 /usr/bin/doveadm fts optimize -A > /dev/null 2>&1
+
+# Expunge everything older than 90 days from the DMARC/TLS report viewer's
+# service mailbox (permanent, no Trash). The viewer re-reads the whole mailbox
+# on every check, so this retention is what bounds its memory and disk use.
+DMARC_VIEWER_USER=$(sed -n 's/^IMAP_USER=//p' /etc/default/dmarc_report 2>/dev/null)
+if [[ "$DMARC_VIEWER_USER" =~ ^dmarc_viewer_[0-9a-f]{4}@ ]]; then
+	/usr/bin/doveadm expunge -u "$DMARC_VIEWER_USER" mailbox '*' savedbefore "$(date -d '-90 days' +%Y-%m-%d)" > /dev/null 2>&1
+fi

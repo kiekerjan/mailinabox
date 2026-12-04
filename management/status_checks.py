@@ -17,7 +17,7 @@ import logging
 from dns_update import get_dns_zones, build_tlsa_record, get_custom_dns_config, get_secondary_dns, get_custom_dns_records
 from web_update import get_web_domains, get_domains_with_a_records
 from ssl_certificates import get_ssl_certificates, get_domain_ssl_files, check_certificate
-from mailconfig import get_mail_domains, get_mail_aliases
+from mailconfig import get_mail_domains, get_mail_aliases, get_dmarc_report_receiver, open_database
 
 from utils import shell, sort_domains, load_env_vars_from_file, load_settings, get_ssh_port, get_ssh_config_value, parse_listenaddress
 from backup import get_backup_root, get_backup_config, backup_status
@@ -219,6 +219,8 @@ def run_system_checks(rounded_values, env, output):
 	check_dovecot_config(env, output)
 	check_mail_port_exposure(env, output)
 	check_mail_roundtrip(env, output)
+	check_dmarc_report_freshness(env, output)
+	check_dmarc_viewer_account(env, output)
 	check_daily_maintenance(env, output)
 
 def _cmd(*cmd, timeout=30):
@@ -490,6 +492,58 @@ def check_system_aliases(env, output):
 	# Check that the administrator alias exists since that's where all
 	# admin email is automatically directed.
 	check_alias_exists("System administrator address", "administrator@" + env['PRIMARY_HOSTNAME'], env, output)
+
+def check_dmarc_report_freshness(env, output):
+	# Check that DMARC and TLS-RPT reports are still arriving at the report
+	# viewer's service mailbox.
+	receiver = get_dmarc_report_receiver(env)
+	if not receiver:
+		return # service mailbox not created (yet)
+	try:
+		max_age_days = int(load_env_vars_from_file("/etc/default/dmarc_report").get("DMARC_REPORT_MAX_AGE_DAYS", "7"))
+	except (ValueError, OSError):
+		max_age_days = 7
+	for folder, label in (("DMARC", "DMARC"), ("TLSRPT", "TLS-RPT")):
+		code, ret = shell('check_output', ["doveadm", "fetch", "-u", receiver, "internal.date", "mailbox", folder, "ALL"], capture_stderr=True, trap=False)
+		newest = None
+		if code == 0:
+			for line in ret.splitlines():
+				parts = line.split("\t", 1)
+				if len(parts) != 2: continue
+				try:
+					d = dateutil.parser.parse(parts[1].strip())
+				except ValueError:
+					continue
+				if newest is None or d > newest:
+					newest = d
+		if newest is None:
+			output.print_warning(f"No {label} reports found in the report viewer's mailbox (folder {folder}). Reports may not be arriving.")
+			continue
+		age_days = (datetime.datetime.now(datetime.timezone.utc) - newest).days
+		if age_days > max_age_days:
+			output.print_warning(f"The most recent {label} report is {age_days} days old ({newest:%Y-%m-%d}), older than the configured maximum of {max_age_days} days (DMARC_REPORT_MAX_AGE_DAYS). Reports may not be arriving.")
+		else:
+			output.print_ok(f"Most recent {label} report is from {newest:%Y-%m-%d} ({age_days} day{'s' if age_days != 1 else ''} ago).")
+
+def check_dmarc_viewer_account(env, output):
+	# Check that the report viewer's service mailbox is exactly one well-formed
+	# dmarc_viewer_<hex4>@PRIMARY_HOSTNAME account and that IMAP_USER matches it.
+	host = env['PRIMARY_HOSTNAME']
+	c = open_database(env)
+	c.execute("SELECT email FROM users WHERE email LIKE ? ESCAPE '\\'", ('dmarc\\_viewer\\_%@' + host,))
+	variants = [r[0] for r in c.fetchall()]
+	if not variants:
+		output.print_warning(f"No DMARC report viewer service mailbox (dmarc_viewer_<hex4>@{host}) exists; reports fall back to the administrator. Re-run setup or the daily miab_dmarc_viewer cron to create it.")
+		return
+	strict = [e for e in variants if re.match(r'^dmarc_viewer_[0-9a-f]{4}@' + re.escape(host) + '$', e)]
+	if len(strict) != 1:
+		output.print_warning(f"Unexpected DMARC report viewer account(s): {', '.join(variants)}. Expected exactly one dmarc_viewer_<hex4>@{host}; report aliases fall back to the administrator.")
+		return
+	conf = load_env_vars_from_file("/etc/default/dmarc_report").get("IMAP_USER", "")
+	if conf != strict[0]:
+		output.print_warning(f"IMAP_USER in /etc/default/dmarc_report is '{conf}' but the service mailbox is '{strict[0]}'; the viewer and report delivery are out of sync.")
+		return
+	output.print_ok(f"DMARC report viewer service mailbox is {strict[0]}.")
 
 def check_free_disk_space(rounded_values, env, output):
 	# Check free disk space.

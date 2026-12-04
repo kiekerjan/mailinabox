@@ -390,14 +390,6 @@ def set_mail_password(email, pw, env):
 		return (f"That's not a user ({email}).", 400)
 	conn.commit()
 	
-	# Check whether this user receives the dmarc reports and if yes, update the password for the dmarc
-	# report viewer
-	# TODO
-	# get_dmarc_report_receiver
-	# store_dmarc_report_receiver (update it to be sure)
-	# store_dmarc_report_receiver_password
-	
-	
 	return "OK"
 
 def hash_password(pw):
@@ -473,6 +465,10 @@ def get_mail_password(email, env):
 	return rows[0][0]
 
 def remove_mail_user(email, env):
+	# The DMARC/TLS report viewer's service mailbox must not be removed.
+	if email == get_dmarc_report_receiver(env):
+		return ("The DMARC report viewer service mailbox cannot be removed.", 400)
+
 	# remove
 	conn, c = open_database(env, with_connection=True)
 	c.execute("DELETE FROM users WHERE email=?", (email,))
@@ -627,6 +623,10 @@ def remove_mail_alias(address, env, do_kick=True):
 	# convert Unicode domain to IDNA
 	address = sanitize_idn_email_address(address)
 
+	# The required DMARC/TLS report aliases must not be removed.
+	if address in ("dmarc-reports@" + env['PRIMARY_HOSTNAME'], "tls-reports@" + env['PRIMARY_HOSTNAME']):
+		return ("That alias is required for DMARC/TLS reporting and cannot be removed.", 400)
+
 	# remove
 	conn, c = open_database(env, with_connection=True)
 	c.execute("DELETE FROM aliases WHERE source=?", (address,))
@@ -703,10 +703,16 @@ def kick(env, mail_result=None):
 
 	# Map required aliases to the administrator alias (which should be created manually).
 	administrator = get_system_administrator(env)
+	dmarc_report_receiver = get_dmarc_report_receiver(env)
 	required_aliases = get_required_aliases(env)
 	for alias in required_aliases:
 		if alias == administrator: continue # don't make an alias from the administrator to itself --- this alias must be created manually
-		auto_aliases[alias] = administrator
+		# Route DMARC/TLS reports to the service mailbox when it exists.
+		if alias in ("dmarc-reports@" + env['PRIMARY_HOSTNAME'], "tls-reports@" + env['PRIMARY_HOSTNAME']) \
+			and dmarc_report_receiver:
+			auto_aliases[alias] = dmarc_report_receiver
+		else:
+			auto_aliases[alias] = administrator
 
 	# Add domain maps from Unicode forms of IDNA domains to the ASCII forms stored in the alias table.
 	for domain in get_mail_domains(env):
@@ -730,11 +736,6 @@ def kick(env, mail_result=None):
 			remove_mail_alias(address, env, do_kick=False)
 			results.append(f"removed alias {address} (was to {forwards_to}; domain no longer used for email)\n")
 	
-	# Update dmarc report receiver if that changed
-	# TODO
-	# get_dmarc_report_receiver
-	# store_dmarc_report_receiver
-
 	# Update DNS and nginx in case any domains are added/removed.
 
 	from dns_update import do_dns_update
@@ -756,53 +757,17 @@ def validate_password(pw):
 
 
 def get_dmarc_report_receiver(env):
+	# Returns the dedicated service mailbox for DMARC/TLS reports when it
+	# exists (dmarc_viewer_<hex4>@PRIMARY_HOSTNAME), else "" and callers fall
+	# back to the administrator.
 	c = open_database(env)
-
-	# first look for initial receiver
-	c.execute('SELECT destination FROM auto_aliases WHERE source like "dmarc%"')
+	c.execute("SELECT email FROM users WHERE email GLOB ?",
+		('dmarc_viewer_[0-9a-f][0-9a-f][0-9a-f][0-9a-f]@' + env['PRIMARY_HOSTNAME'],))
 	rows = c.fetchall()
-	if len(rows) != 1:
-		return ""
-	
-	email = rows[0][0]
+	if len(rows) == 1:
+		return rows[0][0]
+	return ""
 
-	# loop over auto_aliases table until no longer found
-	while True:
-		c.execute(f'SELECT destination FROM auto_aliases WHERE source = {email}')
-		rows = c.fetchall()
-		if len(rows) == 0:
-			break
-		elif len(rows) == 1:
-			email = rows[0][0]
-		else:
-			return ""
-	
-	# Then loop over aliases table until no longer found
-	while True:
-		c.execute(f'SELECT destination FROM aliases WHERE source = {email}')
-		rows = c.fetchall()
-		if len(rows) == 0:
-			break
-		elif len(rows) == 1:
-			email = rows[0][0]
-		else:
-			return ""
-
-	return email
-	
-
-def store_dmarc_report_receiver(email):
-	from editconf import do_editconf
-	
-	# TODO: first check that we need to change it
-	do_editconf(["/etc/default/dmarc_report", f"IMAP_USER={email}"])
-
-
-def store_dmarc_report_receiver_password(email, password):
-	store_dmarc_report_receiver(email)
-	
-	shell('check_call', ["systemd-creds",  "--name=dmarc_report_imap_password", "encrypt", "-", "/etc/default/dmarc_report_password", "<<<", password])
-		
 
 if __name__ == "__main__":
 	import sys

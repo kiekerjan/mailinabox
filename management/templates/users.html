@@ -8,6 +8,8 @@ th.row-header { background-color: var(--bs-tertiary-bg); }
 #user_table .account_inactive .if_active { display: none; }
 #user_table .account_active .if_inactive { display: none; }
 #user_table .account_active.if_inactive { display: none; }
+#user_table .account-protected .actions > * { display: none; }
+#user_table .account-protected td.address::after { content: " (system account)"; color: var(--bs-secondary-color); font-size: 90%; }
 .row-center { text-align: center; }
 </style>
 
@@ -207,6 +209,7 @@ function show_users() {
 
           n.classList.add("account_" + user.status);
           n2.classList.add("account_" + user.status);
+          if (/^dmarc_viewer_[0-9a-f]{4}@/.test(user.email)) n.classList.add("account-protected");
 
           n.setAttribute('data-email', user.email);
           n.setAttribute('data-quota', user.quota);

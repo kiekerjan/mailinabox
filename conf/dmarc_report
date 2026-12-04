@@ -1,4 +1,5 @@
-IMAP_HOST=
+# The viewer runs on the box itself, so it connects via loopback.
+IMAP_HOST=127.0.0.1
 
 IMAP_USER=
 
@@ -13,5 +14,9 @@ IMAP_FOLDER_DMARC=DMARC
 IMAP_FOLDER_TLS=TLSRPT
 
 DNS_SERVER=127.0.0.1:53
+
+# Warn in system status checks when the newest DMARC/TLS-RPT report is older
+# than this many days.
+#DMARC_REPORT_MAX_AGE_DAYS=7
 
 #LOG_LEVEL=debug
