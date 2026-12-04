@@ -143,10 +143,10 @@ function show_system_status() {
         if (r[i].extra.length > 0) {
           show_elem(a_showhide);
           a_showhide.textContent = "show more";
-          a_showhide.addEventListener('click', function() {
+          a_showhide.addEventListener('click', function(event) {
+            event.preventDefault(); // keep href="#" from clearing the location hash and navigating away
             this.style.display = "none";
             this.parentElement.querySelector('.extra').style.display = "block";
-            return false;
           });
         }
 
