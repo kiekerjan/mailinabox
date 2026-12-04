@@ -504,7 +504,7 @@ def check_dmarc_report_freshness(env, output):
 	except (ValueError, OSError):
 		max_age_days = 7
 	for folder, label in (("DMARC", "DMARC"), ("TLSRPT", "TLS-RPT")):
-		code, ret = shell('check_output', ["doveadm", "fetch", "-u", receiver, "internal.date", "mailbox", folder, "ALL"], capture_stderr=True, trap=False)
+		code, ret = shell('check_output', ["doveadm", "fetch", "-u", receiver, "internal.date", "mailbox", folder, "ALL"], capture_stderr=True, trap=True)
 		newest = None
 		if code == 0:
 			for line in ret.splitlines():
