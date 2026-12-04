@@ -19,6 +19,18 @@
 #system-checks .status-ok td, .summary-ok {
   color: #040;
 }
+/* In dark mode (Bootstrap native dark theme) use Bootstrap's theme-aware
+   emphasis colors so the status colors keep enough contrast on a dark
+   background and stay in sync with the rest of the UI. */
+[data-bs-theme="dark"] #system-checks .status-error td, [data-bs-theme="dark"] .summary-error {
+  color: var(--bs-danger-text-emphasis);
+}
+[data-bs-theme="dark"] #system-checks .status-warning td, [data-bs-theme="dark"] .summary-warning {
+  color: var(--bs-warning-text-emphasis);
+}
+[data-bs-theme="dark"] #system-checks .status-ok td, [data-bs-theme="dark"] .summary-ok {
+  color: var(--bs-success-text-emphasis);
+}
 #system-checks div.extra {
   display: none;
   margin-top: 1em;
