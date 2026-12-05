@@ -319,6 +319,20 @@ def get_mail_domains(env, filter_aliases=lambda alias : True, users_only=False):
 		domains.extend([get_domain(address, as_unicode=False) for address, _, _, auto in get_mail_aliases(env) if filter_aliases(address) and not auto ])
 	return set(domains)
 
+def cname_conflict_for_mail_domain(domain, env):
+	# A domain that receives mail gets an MX record generated for it, and a
+	# CNAME cannot coexist with an MX record at the same name (nor can any
+	# records exist below a CNAME'd name). Return the conflicting qname if the
+	# domain or any of its parent names has a custom CNAME record.
+	from dns_update import get_custom_dns_config
+	cnames = {qname for qname, rtype, _value in get_custom_dns_config(env) if rtype == "CNAME"}
+	d = domain
+	while d:
+		if d in cnames:
+			return d
+		d = d.partition(".")[2]
+	return None
+
 def add_mail_user(email, pw, privs, quota, env):
 	# validate email
 	if email.strip() == "":
@@ -332,6 +346,11 @@ def add_mail_user(email, pw, privs, quota, env):
 		# addresses used for DCV from being user accounts. Except let it be the first account because
 		# during box setup the user won't know the rules.
 		return ("You may not make a user account for that address because it is frequently used for domain control validation. Use an alias instead if necessary.", 400)
+
+	# A mailbox needs an MX record on its domain, which conflicts with a CNAME.
+	conflict = cname_conflict_for_mail_domain(get_domain(email, as_unicode=False), env)
+	if conflict:
+		return (f"Cannot add {email}: {conflict} has a custom CNAME record, which conflicts with the MX record needed to receive mail on that domain. Remove the CNAME record on the Custom DNS page first.", 400)
 
 	# validate password
 	validate_password(pw)
@@ -540,6 +559,11 @@ def add_mail_alias(address, forwards_to, permitted_senders, env, update_if_exist
 		return ("No email address provided.", 400)
 	if not validate_email(address, mode='alias'):
 		return (f"Invalid email address ({address}).", 400)
+
+	# An alias domain needs an MX record, which conflicts with a CNAME.
+	conflict = cname_conflict_for_mail_domain(get_domain(address, as_unicode=False), env)
+	if conflict:
+		return (f"Cannot add {address}: {conflict} has a custom CNAME record, which conflicts with the MX record needed to receive mail on that domain. Remove the CNAME record on the Custom DNS page first.", 400)
 
 	# validate forwards_to
 	validated_forwards_to = []
