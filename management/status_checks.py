@@ -203,6 +203,7 @@ def check_ssh_running_extended(def_port, name):
 
 def run_system_checks(rounded_values, env, output):
 	check_ssh_password(env, output)
+	check_ssh_root_login(env, output)
 	check_software_updates(env, output)
 	check_miab_version(env, output)
 	check_system_aliases(env, output)
@@ -472,6 +473,16 @@ def check_ssh_password(env, output):
 				way to log in is using a public key. Add your SSH public key to $HOME/.ssh/authorized_keys, check
 				that you can log in without a password, set the option 'PasswordAuthentication no' in
 				/etc/ssh/sshd_config, and then restart the openssh via 'sudo service ssh restart'.""")
+
+def check_ssh_root_login(env, output):
+	config_value = get_ssh_config_value("permitrootlogin")
+	if config_value:
+		if config_value[0] in ("no", "prohibit-password", "forced-commands-only"):
+			output.print_ok("SSH does not allow root to log in with a password (PermitRootLogin is '%s')." % config_value[0])
+		else:
+			output.print_error("""The SSH server on this machine permits root to log in (PermitRootLogin %s).
+				Set the option 'PermitRootLogin no' in /etc/ssh/sshd_config and then restart the
+				openssh via 'sudo service ssh restart'.""" % config_value[0])
 
 def is_reboot_needed_due_to_package_installation():
 	return os.path.exists("/var/run/reboot-required")
