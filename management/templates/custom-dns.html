@@ -22,9 +22,9 @@ th.row-header { background-color: var(--bs-tertiary-bg); }
     <div class="col-sm-10">
       <table style="max-width: 400px">
       <tr><td>
-        <input type="text" class="form-control" id="customdnsQname" placeholder="subdomain">
+        <input type="text" class="form-control" id="customdnsQname" placeholder="subdomain" oninput="validate_custom_dns_form()">
       </td><td class="px-3 fw-bold">.</td><td>
-        <select id="customdnsZone" class="form-select w-auto"> </select>
+        <select id="customdnsZone" class="form-select w-auto" onchange="validate_custom_dns_form()"> </select>
       </td></tr></table>
       <div class="text-info mt-2">Leave the left field blank to set a record on the chosen domain name, or enter a subdomain.</div>
     </div>
@@ -32,7 +32,7 @@ th.row-header { background-color: var(--bs-tertiary-bg); }
   <div class="mb-3 row">
     <label for="customdnsType" class="col-sm-1 col-form-label">Type</label>
     <div class="col-sm-10">
-      <select id="customdnsType" class="form-select" style="max-width: 400px" onchange="show_customdns_rtype_hint()">
+      <select id="customdnsType" class="form-select" style="max-width: 400px" onchange="show_customdns_rtype_hint(); validate_custom_dns_form()">
         <option value="A" data-hint="Enter an IPv4 address (i.e. a dotted quad, such as 123.456.789.012).  The 'local' alias sets the record to this box's public IPv4 address.">A (IPv4 address)</option>
         <option value="AAAA" data-hint="Enter an IPv6 address.  The 'local' alias sets the record to this box's public IPv6 address.">AAAA (IPv6 address)</option>
         <option value="CAA" data-hint="Enter a CA that can issue certificates for this domain in the form of FLAG TAG VALUE. (0 issuewild &quot;letsencrypt.org&quot;)">CAA (Certificate Authority Authorization)</option>
@@ -50,11 +50,12 @@ th.row-header { background-color: var(--bs-tertiary-bg); }
     <div class="col-sm-10">
       <input type="text" class="form-control" id="customdnsValue" placeholder="">
       <div id="customdnsTypeHint" class="text-info mt-2"></div>
+      <div id="customdnsWarning" class="text-danger mt-2"></div>
     </div>
   </div>
   <div class="mb-3 row">
     <div class="offset-sm-1 col-sm-11">
-      <button type="submit" class="btn btn-primary">Set Record</button>
+      <button type="submit" id="customdnsSubmit" class="btn btn-primary">Set Record</button>
     </div>
   </div>
 </form>
@@ -204,6 +205,15 @@ curl -X DELETE -d "some text here" https://{{hostname}}/admin/dns/custom/foo.myd
 <script>
 function show_custom_dns() {
   api(
+    "/mail/domains",
+    "GET",
+    { },
+    function(data) {
+      window.miab_mail_domains = (typeof data == "string" ? data : "").split("\n").filter(function(x) { return x != ""; });
+      validate_custom_dns_form();
+    });
+
+  api(
     "/dns/secondary-nameserver",
     "GET",
     { },
@@ -224,6 +234,7 @@ function show_custom_dns() {
         opt.textContent = data[i];
         zone.appendChild(opt);
       }
+      validate_custom_dns_form();
     });
 
   show_current_custom_dns();
@@ -240,6 +251,7 @@ function show_current_custom_dns() {
       toggle_visibility(q('#custom-dns-current'), data.length > 0);
       window.miab_custom_dns_data = data;
       show_current_custom_dns_update_after_sort();
+      validate_custom_dns_form();
     });
 }
 
@@ -333,6 +345,44 @@ function show_customdns_rtype_hint() {
   var sel = q("#customdnsType");
   var opt = sel.selectedOptions[0];
   q('#customdnsTypeHint').textContent = opt ? opt.getAttribute('data-hint') : "";
+}
+
+// Advisory client-side mirror of the server-side CNAME rules in
+// set_custom_dns_record(). The server remains the enforcer; this just
+// warns and disables the submit button before the request is sent.
+function validate_custom_dns_form() {
+  var warn = q('#customdnsWarning');
+  var btn = q('#customdnsSubmit');
+  if (!warn || !btn) return;
+  warn.textContent = '';
+  btn.disabled = false;
+
+  var zone = q('#customdnsZone').value;
+  if (!zone) return;
+  var prefix = q('#customdnsQname').value.trim();
+  var qname = prefix != '' ? prefix + '.' + zone : zone;
+  var rtype = q('#customdnsType').value;
+
+  var mail_domains = window.miab_mail_domains || [];
+  var existing = (window.miab_custom_dns_data || []).filter(function(r) { return r.qname == qname; });
+
+  var msg = null;
+  if (rtype == 'CNAME') {
+    if (qname == zone)
+      msg = 'CNAME records can only be set on subdomains, not on a domain name itself.';
+    else if (mail_domains.indexOf(qname) != -1)
+      msg = 'CNAME is not allowed on ' + qname + ': this name receives email (MX record) and a CNAME cannot coexist with it.';
+    else if (existing.some(function(r) { return r.rtype != 'CNAME'; }))
+      msg = 'A CNAME cannot coexist with the other records already set on ' + qname + '. Delete them first.';
+  } else if (['A', 'AAAA', 'MX', 'TXT'].indexOf(rtype) != -1) {
+    if (existing.some(function(r) { return r.rtype == 'CNAME'; }))
+      msg = qname + ' already has a CNAME record; this record type cannot be added to the same name.';
+  }
+
+  if (msg) {
+    warn.textContent = msg;
+    btn.disabled = true;
+  }
 }
 
 function show_advanced_dns() {
