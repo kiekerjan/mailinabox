@@ -110,7 +110,8 @@ management/editconf.py /etc/rkhunter.conf \
         MIRRORS_MODE=0 \
         WEB_CMD='""' \
         APPEND_LOG=1 \
-        ALLOWHIDDENDIR=/etc/.java
+        ALLOWHIDDENDIR=/etc/.java \
+        ALLOW_SSH_ROOT_USER=unset
 
 # Check presence of whitelist
 if ! grep -Fxq "SCRIPTWHITELIST=/usr/local/bin/mail" /etc/rkhunter.conf > /dev/null; then
