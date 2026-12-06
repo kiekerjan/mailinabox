@@ -14,7 +14,7 @@ if ! [[ "$DMARC_VIEWER_USER" =~ ^dmarc_viewer_[0-9a-f]{4}@$PRIMARY_HOSTNAME$ ]];
 	DMARC_VIEWER_USER="dmarc_viewer_${ABCD}@$PRIMARY_HOSTNAME"
 fi
 
-DB="$STORAGE_ROOT/mail/users/users.sqlite"
+DB="$STORAGE_ROOT/mail/users.sqlite"
 
 if ! "$MIAB_ROOT/management/cli.py" user | grep -qE "^${DMARC_VIEWER_USER}(\*)?$"; then
 	PW=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)
