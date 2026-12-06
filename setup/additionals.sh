@@ -89,7 +89,13 @@ management/editconf.py /etc/default/dmarc_report IMAP_HOST=127.0.0.1
 management/editconf.py /etc/default/dmarc_report DNS_SERVER=127.0.0.1:53
 
 # Daily self-heal of the DMARC/TLS report viewer's service mailbox.
-hide_output install -m 755 conf/cron/miab_dmarc_viewer /etc/cron.daily/
+cat > /etc/cron.daily/mailinabox-dmarc-viewer << EOF;
+#!/bin/bash
+# Mail-in-a-Box
+# Daily self-heal of the DMARC/TLS report viewer service mailbox.
+$(pwd)/tools/dmarc_viewer_ensure.sh
+EOF
+chmod +x /etc/cron.daily/mailinabox-dmarc-viewer
 
 restart_service dmarc_report_viewer
 
