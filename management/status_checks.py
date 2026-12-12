@@ -412,7 +412,11 @@ def check_certificate_key_strength(env, output):
 		label = "certificate" if i == 0 else "intermediate"
 		summary.append(label + " " + desc)
 		if not ok:
-			weak.append(f"{label} ({cert.subject.rfc4514_string()}) uses {desc}")
+			if isinstance(pub, rsa.RSAPublicKey):
+				rec = "RSA 3072+ or ECDSA secp384r1"
+			else:
+				rec = "ECDSA secp384r1"
+			weak.append(f"{label} uses {desc} (recommended: {rec})")
 
 	if not weak:
 		output.print_ok("Certificate keys are strong ({}).".format(", ".join(summary)))

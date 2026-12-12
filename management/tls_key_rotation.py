@@ -178,8 +178,7 @@ def run_stage(env, state):
 		qname = "_25._tcp." + env["PRIMARY_HOSTNAME"]
 		set_custom_dns_record(qname, "TLSA", state["new_tlsa"], "remove", env)
 		config = load_settings(env)
-		if "dns" in config:
-			config["dns"].pop("ttl", None)
+		config.setdefault("dns", {})["ttl"] = "default"
 		write_settings(config, env)
 		do_dns_update(env, force=True)
 		clear_state(env)
