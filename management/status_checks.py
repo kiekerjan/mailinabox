@@ -418,26 +418,31 @@ def check_certificate_key_strength(env, output):
 		output.print_ok("Certificate keys are strong ({}).".format(", ".join(summary)))
 		return
 
-	output.print_warning("Weak key material in the certificate chain: " + "; ".join(weak)
-		+ ". RSA below 3072 bits is being phased out, and the December 2026 guidance (NSA"
-		" CNSA 2.0 advisory; Let's Encrypt's recommendation) steers away from P-256 in favor"
-		" of P-384. Let's Encrypt signs RSA certificates with an RSA-2048 intermediate, so an"
-		" RSA key cannot clear this either --- use an ECDSA P-384 key, which is issued from"
-		" their ECDSA intermediate.")
-	output.print_line("")
-	output.print_line("Rotate the key in stages. The DANE TLSA record for this box is a hash of"
-		" this key, so replacing it in one step makes senders that validate DANE reject your"
-		" mail until DNS has caught up.")
-	output.print_line("1. Set 'dns: ttl: short' in " + os.path.join(env['STORAGE_ROOT'], 'settings.yaml')
-		+ " and run 'management/dns_update.py'. Wait out the previous TTL of one day.")
-	output.print_line("2. openssl ecparam -name secp384r1 -genkey -noout -out /root/new_key.pem")
-	output.print_line("3. Add a custom DNS record '3 1 1 <hash>' of type TLSA for _25._tcp."
-		+ env['PRIMARY_HOSTNAME'] + " next to the existing one, keeping both. Get <hash> from:"
-		" openssl pkey -in /root/new_key.pem -pubout -outform DER | openssl dgst -sha256")
-	output.print_line("4. After the short TTL has passed, move the new key to "
-		+ os.path.join(env['STORAGE_ROOT'], 'ssl', 'ssl_private_key.pem')
-		+ ", provision certificates again from the control panel, and run 'management/dns_update.py'.")
-	output.print_line("5. Once mail is flowing, delete the extra TLSA record and remove the 'ttl' setting.")
+	# The key is weak. The staged migration to an ECDSA P-384 key is automated
+	# and driven by daily_maintenance.py via tls_key_rotation.py; it does not
+	# start by itself but progresses automatically once started.
+	from tls_key_rotation import rotation_status, rotation_stalled
+	state = rotation_status(env)
+	if state:
+		nb = state.get("not_before", 0)
+		if nb > datetime.datetime.now().timestamp():
+			when = "next stage at " + datetime.datetime.fromtimestamp(nb).strftime("%Y-%m-%d %H:%M:%S")
+		else:
+			when = "next stage due now"
+		output.print_warning("TLS key migration in progress (stage {}/4, {}): replacing weak key"
+			" material ({}; current: {}) with an ECDSA P-384 key. See"
+			" 'management/tls_key_rotation.py status'."
+			.format(state.get("stage"), when, "; ".join(weak), ", ".join(summary)))
+		stalled = rotation_stalled(env)
+		if stalled:
+			output.print_warning("TLS key migration appears stalled: no stage has completed in the"
+				" last {:.1f} days. Check that daily maintenance is running and inspect the logs"
+				" for stage errors.".format(stalled / 86400))
+	else:
+		output.print_warning("Weak key material in the certificate chain ({}; current: {})."
+			" Run 'management/tls_key_rotation.py start' to begin the staged migration to an"
+			" ECDSA P-384 key; once started it progresses automatically at each daily"
+			" maintenance run.".format("; ".join(weak), ", ".join(summary)))
 
 
 def check_ufw(env, output):

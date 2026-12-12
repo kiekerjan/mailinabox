@@ -91,8 +91,19 @@ def do_daily_maintenance(env):
 
 	try:
 		do_webmail_maintenance(env)
+		do_tls_key_rotation(env)
 	finally:
 		do_daily_checks(env)
+
+
+def do_tls_key_rotation(env):
+	# Advance a staged TLS key migration by at most one stage per day, if one
+	# is in progress and its wait has elapsed. Never let it block daily checks.
+	from tls_key_rotation import advance_rotation
+	try:
+		advance_rotation(env)
+	except Exception as e:
+		logging.error(f"TLS key rotation stage failed: {type(e).__name__}: {e}")
 
 
 def do_webmail_maintenance(env):

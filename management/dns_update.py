@@ -252,7 +252,9 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 	for qname, rtype, value in filter_custom_records(domain, additional_records):
 		# Don't allow custom records for record types that override anything above.
 		# But allow multiple custom records for the same rtype --- see how has_rec_base is used.
-		if has_rec(qname, rtype): continue
+		# TLSA records are additive by design (RFC 6698), so a custom TLSA record
+		# is always allowed next to a generated one (needed during TLS key rotation).
+		if has_rec(qname, rtype) and rtype != "TLSA": continue
 
 		# The "local" keyword on A/AAAA records are short-hand for our own IP.
 		# This also flags for web configuration that the user wants a website here.
