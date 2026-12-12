@@ -51,7 +51,7 @@ chmod 755 $STORAGE_ROOT/ssl
 if [ ! -f "$STORAGE_ROOT/ssl/ssl_private_key.pem" ]; then
 	# Set the umask so the key file is never world-readable.
 	(umask 077; hide_output \
-		openssl ecparam -name prime256v1 -genkey -noout -out "$STORAGE_ROOT/ssl/ssl_private_key.pem")
+		openssl ecparam -name secp384r1 -genkey -noout -out "$STORAGE_ROOT/ssl/ssl_private_key.pem")
 fi
 
 # Generate a self-signed SSL certificate because things like nginx, dovecot,

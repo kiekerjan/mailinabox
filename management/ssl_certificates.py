@@ -169,6 +169,19 @@ def get_domain_ssl_files(domain, ssl_certificates, env, allow_missing_cert=False
 
 # PROVISIONING CERTIFICATES FROM LETSENCRYPT
 
+def csr_signature_hash(private_key):
+	# Pick a CSR signature hash that matches the private key. Signing a P-384
+	# key with SHA-256 (ecdsa-with-SHA256) is unconventional, so use SHA-384 for
+	# P-384 and SHA-512 for P-521; P-256 and RSA keys keep using SHA-256.
+	from cryptography.hazmat.primitives.asymmetric import ec
+	from cryptography.hazmat.primitives import hashes
+	if isinstance(private_key, ec.EllipticCurvePrivateKey):
+		if private_key.curve.name == "secp384r1":
+			return hashes.SHA384
+		if private_key.curve.name == "secp521r1":
+			return hashes.SHA512
+	return hashes.SHA256
+
 def get_certificates_to_provision(env, limit_domains=None, show_valid_certs=True):
 	# Get a set of domain names that we can provision certificates for
 	# using certbot. We start with domains that the box is serving web
@@ -287,6 +300,12 @@ def provision_certificates(env, limit_domains):
 	certs = functools.reduce(operator.iadd, certs.values(), [])
 	certs = [_ for _ in certs if len(_) > 0]
 
+	# Order the groups so the one containing PRIMARY_HOSTNAME is provisioned
+	# first (upstream issue #2627: when all certificates come due at once, the
+	# box's own hostname group must not be the one that ends up skipped).
+	primary_hostname = env['PRIMARY_HOSTNAME']
+	certs.sort(key=lambda domain_list: primary_hostname not in domain_list)
+
 	# Prepare to provision.
 
 	# Where should we put our Let's Encrypt account info and state cache.
@@ -295,7 +314,7 @@ def provision_certificates(env, limit_domains):
 		os.mkdir(account_path)
 
 	# Provision certificates.
-	for domain_list in certs:
+	def provision_domain_list(domain_list):
 		ret.append({
 			"domains": domain_list,
 			"log": [],
@@ -326,7 +345,8 @@ def provision_certificates(env, limit_domains):
 				builder = builder.add_extension(x509.SubjectAlternativeName(
 					[x509.DNSName(d) for d in domain_list]
 				), critical=False)
-				request = builder.sign(load_pem(load_cert_chain(key_file)[0]), hashes.SHA256(), default_backend())
+				private_key = load_pem(load_cert_chain(key_file)[0])
+				request = builder.sign(private_key, csr_signature_hash(private_key)(), default_backend())
 				with open(csr_file.name, "wb") as f:
 					f.write(request.public_bytes(Encoding.PEM))
 
@@ -367,6 +387,23 @@ def provision_certificates(env, limit_domains):
 			ret[-1]["log"].append(str(e))
 			ret[-1]["result"] = "error"
 
+
+
+	for domain_list in certs:
+		provision_domain_list(domain_list)
+
+	# Upstream issue #2627: when every certificate comes due at once and
+	# PRIMARY_HOSTNAME sits under one of the hosted mail domains, the group
+	# for the box's own hostname can end up without a valid certificate.
+	# Verify that PRIMARY_HOSTNAME has a valid certificate now and, if not,
+	# provision its domain list again exactly once (Let's Encrypt rate-limits
+	# duplicate certificates to 5 per name set per week, so no retry loops).
+	primary_cert = get_domain_ssl_files(primary_hostname, get_ssl_certificates(env), env, use_main_cert=False, allow_missing_cert=True)
+	if not primary_cert or check_certificate(primary_hostname, primary_cert['certificate'], primary_cert['private-key'], warn_if_expiring_soon=14)[0] != "OK":
+		for domain_list in certs:
+			if primary_hostname in domain_list:
+				provision_domain_list(domain_list)
+				break
 	# Run post-install steps.
 	ret.extend(post_install_func(env))
 
@@ -410,10 +447,14 @@ def provision_certificates_cmdline():
 # INSTALLING A NEW CERTIFICATE FROM THE CONTROL PANEL
 
 def create_csr(domain, ssl_key, country_code, env):
+	# The CSR signature hash must match the key: SHA-384 for a P-384 key,
+	# SHA-512 for P-521, SHA-256 otherwise.
+	with open(ssl_key, 'rb') as f:
+		hash_name = csr_signature_hash(load_pem(f.read()))().name
 	return shell("check_output", [
 				"openssl", "req", "-new",
 				"-key", ssl_key,
-				"-sha256",
+				"-" + hash_name,
 				"-subj", f"/C={country_code}/CN={domain}"])
 
 def install_cert(domain, ssl_cert, ssl_chain, env, raw=False):

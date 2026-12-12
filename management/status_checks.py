@@ -396,8 +396,14 @@ def check_certificate_key_strength(env, output):
 			ok = pub.key_size >= 3072
 		elif isinstance(pub, ec.EllipticCurvePublicKey):
 			desc = "ECDSA " + pub.curve.name
-			ok = pub.curve.name in {"secp256r1", "secp384r1", "secp521r1"}
+			# December 2026 guidance (NSA CNSA 2.0 advisory; Let's Encrypt
+			# recommends ECDSA P-384) steers away from P-256, so it is flagged
+			# as weak; P-384 and P-521 remain OK.
+			ok = pub.curve.name in {"secp384r1", "secp521r1"}
 		elif isinstance(pub, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)):
+			# Unreachable for Let's Encrypt-issued chains (LE does not issue
+			# Ed25519/Ed448 certificates), and the NSA advisory also lists
+			# EdDSA among the algorithms to move away from; kept for completeness.
 			desc = type(pub).__name__.replace("PublicKey", "")
 			ok = True
 		else:
@@ -413,16 +419,18 @@ def check_certificate_key_strength(env, output):
 		return
 
 	output.print_warning("Weak key material in the certificate chain: " + "; ".join(weak)
-		+ ". RSA below 3072 bits is being phased out. Let's Encrypt signs RSA certificates"
-		" with an RSA-2048 intermediate, so the only way to clear this is a key on an"
-		" elliptic curve, which is issued from their ECDSA intermediate.")
+		+ ". RSA below 3072 bits is being phased out, and the December 2026 guidance (NSA"
+		" CNSA 2.0 advisory; Let's Encrypt's recommendation) steers away from P-256 in favor"
+		" of P-384. Let's Encrypt signs RSA certificates with an RSA-2048 intermediate, so an"
+		" RSA key cannot clear this either --- use an ECDSA P-384 key, which is issued from"
+		" their ECDSA intermediate.")
 	output.print_line("")
 	output.print_line("Rotate the key in stages. The DANE TLSA record for this box is a hash of"
 		" this key, so replacing it in one step makes senders that validate DANE reject your"
 		" mail until DNS has caught up.")
 	output.print_line("1. Set 'dns: ttl: short' in " + os.path.join(env['STORAGE_ROOT'], 'settings.yaml')
 		+ " and run 'management/dns_update.py'. Wait out the previous TTL of one day.")
-	output.print_line("2. openssl ecparam -name prime256v1 -genkey -noout -out /root/new_key.pem")
+	output.print_line("2. openssl ecparam -name secp384r1 -genkey -noout -out /root/new_key.pem")
 	output.print_line("3. Add a custom DNS record '3 1 1 <hash>' of type TLSA for _25._tcp."
 		+ env['PRIMARY_HOSTNAME'] + " next to the existing one, keeping both. Get <hash> from:"
 		" openssl pkey -in /root/new_key.pem -pubout -outform DER | openssl dgst -sha256")
@@ -698,7 +706,7 @@ def run_network_checks(env, output):
 
 	from ipaddress import IPv6Address
 
-	rev_ip6 = ".".join(reversed(IPv6Address(env['PUBLIC_IPV6']).exploded.split(':')))
+	rev_ip6 = ".".join(reversed(IPv6Address(env['PUBLIC_IPV6']).exploded.replace(':', '')))
 	zen = query_dns(rev_ip6+get_spamhaus_query_url(env, 'zen'), 'A', nxdomain=None, retry = False)
 	evaluate_spamhaus_lookup(env['PUBLIC_IPV6'], 'IPv6', rev_ip6, output, zen)
 
