@@ -35,7 +35,7 @@ def get_dns_domains(env):
 	domains -= set(get_www_domains(set(), env))
 	# add other domains for which DNS is hosted here explicitly.
 	domains |= set(get_dns_domains(set(), env))
-	
+
 	domains.add(env['PRIMARY_HOSTNAME'])
 	return domains
 
@@ -381,7 +381,7 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 			shutil.copy("/var/lib/mailinabox/mta-sts-short.txt", "/var/lib/mailinabox/mta-sts.txt")
 		else:
 			shutil.copy("/var/lib/mailinabox/mta-sts-long.txt", "/var/lib/mailinabox/mta-sts.txt")
-	  
+
 		# Compute an up-to-32-character hash of the policy file. We'll take a SHA-1 hash of the policy
 		# file (20 bytes) and encode it as base-64 (28 bytes, using alphanumeric alternate characters
 		# instead of '+' and '/' which are not allowed in an MTA-STS policy id) but then just take its
@@ -389,7 +389,7 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 		# (and ensures any '=' padding at the end of the base64 encoding is dropped).
 		with open("/var/lib/mailinabox/mta-sts.txt", "rb") as f:
 			mta_sts_policy_id = base64.b64encode(hashlib.sha1(f.read()).digest(), altchars=b"AA").decode("ascii")[0:20]
-			
+
 		mta_sts_records.extend([
 			("_mta-sts", "TXT", "v=STSv1; id=" + mta_sts_policy_id, "Optional. Part of the MTA-STS policy for incoming mail. If set, a MTA-STS policy must also be published.")
 		])
@@ -434,7 +434,7 @@ def is_domain_cert_signed_and_valid(domain, env):
 	# We set allow_missing_cert=True so it returns None instead of the default cert if no
 	# match is found.
 	cert = get_domain_ssl_files(domain, all_certs, env, allow_missing_cert=True, use_main_cert=False)
-	
+
 	if not cert: return False # no certificate provisioned
 	cert_status = check_certificate(domain, cert['certificate'], cert['private-key'])
 	return cert_status[0] == 'OK'
@@ -1254,7 +1254,7 @@ def build_recommended_dns(env):
 		# remove records that we don't display
 		records = [r for r in records if r[3] is not False]
 
-		# put Required at the top, then Recommended, then everythiing else
+		# put Required at the top, then Recommended, then everything else
 		records.sort(key = lambda r : 0 if r[3].startswith("Required.") else (1 if r[3].startswith("Recommended.") else 2))
 
 		# expand qnames
@@ -1275,7 +1275,22 @@ def build_recommended_dns(env):
 if __name__ == "__main__":
 	from utils import load_environment
 	env = load_environment()
-	if sys.argv[-1] == "--lint":
+	if sys.argv[-1] in ("--help", "-h"):
+		print("""Usage: dns_update.py [--update | --lint | --help]
+
+With no option, prints the DNS records for all managed domains.
+
+Options:
+  (default)   Print the recommended DNS records for all managed domains,
+              with explanations, one record per line.
+  --update    Force regeneration of all DNS zone files (re-signing zones
+              that changed), rewrite nsd.conf and the DKIM tables, and
+              restart nsd and dkimpy-milter.
+  --lint      Read the custom DNS records from dns/custom.yaml and
+              rewrite the file in canonical (normalized) form.
+  --help, -h  Show this help message and exit.
+""")
+	elif sys.argv[-1] == "--lint":
 		write_custom_dns_config(get_custom_dns_config(env), env)
 	elif sys.argv[-1] == "--update":
 		do_dns_update(env, force=True)
