@@ -85,7 +85,7 @@ if [ ! -f /etc/default/dmarc_report ]; then
         hide_output systemctl enable dmarc_report_viewer.service
 fi
 
-management/editconf.py /etc/default/dmarc_report IMAP_HOST=127.0.0.1
+management/editconf.py /etc/default/dmarc_report IMAP_HOST="$PRIMARY_HOSTNAME"
 management/editconf.py /etc/default/dmarc_report DNS_SERVER=127.0.0.1:53
 
 # Daily self-heal of the DMARC/TLS report viewer's service mailbox.

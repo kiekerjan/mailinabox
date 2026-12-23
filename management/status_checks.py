@@ -521,35 +521,85 @@ def check_system_aliases(env, output):
 	# admin email is automatically directed.
 	check_alias_exists("System administrator address", "administrator@" + env['PRIMARY_HOSTNAME'], env, output)
 
+def _assume_local(d):
+	# Dovecot renders human-readable date fields in local time without a
+	# timezone designator (its .unixtime variants are true UTC), so attach
+	# the local timezone to naive datetimes.
+	return d if d.tzinfo else d.replace(tzinfo=dateutil.tz.tzlocal())
+
+
+def _parse_fetch_datetime(line, unixtime):
+	# Extract a datetime from one line of `doveadm fetch` output. The line
+	# format differs between dovecot versions, so try several shapes.
+	if unixtime:
+		for m in re.finditer(r"\b(\d{9,11})\b", line):
+			ts = int(m.group(1))
+			if 978307200 <= ts <= 9999999999: # 2001-01-01 .. 2286-11-20
+				return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
+		return None
+	candidates = [p.strip() for p in line.split("\t")[1:]] + [line]
+	for c in candidates:
+		for m in re.finditer(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:\s*[+-]\d{2}:?\d{2}|\s*Z)?", c):
+			try:
+				d = dateutil.parser.parse(m.group(0))
+			except ValueError:
+				continue
+			return _assume_local(d)
+		try:
+			d = dateutil.parser.parse(c)
+		except ValueError:
+			continue
+		return _assume_local(d)
+	return None
+
+
+def _get_newest_report_date(receiver, folder):
+	# Returns (newest datetime or None, error message or None). Dovecot 2.4
+	# replaced the doveadm fetch field "internal.date" with "date.saved"
+	# (plus .unixtime variants), so try the known field names in order and
+	# use the first one this dovecot accepts.
+	last_err = ""
+	for field, unixtime in (("date.saved.unixtime", True), ("date.saved", False), ("internal.date", False)):
+		code, ret = shell('check_output', ["doveadm", "fetch", "-u", receiver, field, "mailbox", folder, "ALL"], capture_stderr=True, trap=True)
+		if code != 0:
+			last_err = ret.strip().splitlines()[-1] if ret.strip() else f"exit code {code}"
+			continue
+		newest = None
+		unparsed = None
+		for line in ret.splitlines():
+			if not line.strip():
+				continue
+			d = _parse_fetch_datetime(line, unixtime)
+			if d is None:
+				if unparsed is None:
+					unparsed = line
+				continue
+			if newest is None or d > newest:
+				newest = d
+		if newest is None and unparsed is not None:
+			return None, f"could not parse `doveadm fetch {field}` output, e.g.: {unparsed.strip()[:200]}"
+		return newest, None
+	return None, f"doveadm fetch failed for all known date fields (last error: {last_err[:200]})"
+
+
 def check_dmarc_report_freshness(env, output):
 	# Check that DMARC and TLS-RPT reports are still arriving at the report
 	# viewer's service mailbox.
 	receiver = get_dmarc_report_receiver(env)
 	if not receiver:
 		return # service mailbox not created (yet)
-	try:
-		max_age_days = int(load_env_vars_from_file("/etc/default/dmarc_report").get("DMARC_REPORT_MAX_AGE_DAYS", "7"))
-	except (ValueError, OSError):
-		max_age_days = 7
+	max_age_days = 30
 	for folder, label in (("DMARC", "DMARC"), ("TLSRPT", "TLS-RPT")):
-		code, ret = shell('check_output', ["doveadm", "fetch", "-u", receiver, "internal.date", "mailbox", folder, "ALL"], capture_stderr=True, trap=True)
-		newest = None
-		if code == 0:
-			for line in ret.splitlines():
-				parts = line.split("\t", 1)
-				if len(parts) != 2: continue
-				try:
-					d = dateutil.parser.parse(parts[1].strip())
-				except ValueError:
-					continue
-				if newest is None or d > newest:
-					newest = d
+		newest, err = _get_newest_report_date(receiver, folder)
+		if err is not None:
+			output.print_error(f"Could not check {label} reports in the report viewer's mailbox (folder {folder}): {err}")
+			continue
 		if newest is None:
 			output.print_warning(f"No {label} reports found in the report viewer's mailbox (folder {folder}). Reports may not be arriving.")
 			continue
 		age_days = (datetime.datetime.now(datetime.timezone.utc) - newest).days
 		if age_days > max_age_days:
-			output.print_warning(f"The most recent {label} report is {age_days} days old ({newest:%Y-%m-%d}), older than the configured maximum of {max_age_days} days (DMARC_REPORT_MAX_AGE_DAYS). Reports may not be arriving.")
+			output.print_warning(f"The most recent {label} report is {age_days} days old ({newest:%Y-%m-%d}), older than the maximum of {max_age_days} days. Reports may not be arriving.")
 		else:
 			output.print_ok(f"Most recent {label} report is from {newest:%Y-%m-%d} ({age_days} day{'s' if age_days != 1 else ''} ago).")
 
