@@ -599,9 +599,11 @@ def check_dmarc_report_freshness(env, output):
 			continue
 		age_days = (datetime.datetime.now(datetime.timezone.utc) - newest).days
 		if age_days > max_age_days:
-			output.print_warning(f"The most recent {label} report is {age_days} days old ({newest:%Y-%m-%d}), older than the maximum of {max_age_days} days. Reports may not be arriving.")
+			output.print_warning(f"The most recent {label} report is older than the maximum of {max_age_days} days. Reports may not be arriving.")
+			logging.info(f"The most recent {label} report is {age_days} days old ({newest:%Y-%m-%d}), older than the maximum of {max_age_days} days. Reports may not be arriving.")
 		else:
-			output.print_ok(f"Most recent {label} report is from {newest:%Y-%m-%d} ({age_days} day{'s' if age_days != 1 else ''} ago).")
+			output.print_ok(f"{label} reports are received.")
+			logging.info(f"Most recent {label} report is from {newest:%Y-%m-%d} ({age_days} day{'s' if age_days != 1 else ''} ago).")
 
 def check_dmarc_viewer_account(env, output):
 	# Check that the report viewer's service mailbox is exactly one well-formed
