@@ -15,48 +15,92 @@
 #   management/tls_key_rotation.py status
 ########################################################################
 
-import sys, os, os.path, json, time, shutil, hashlib, logging
+import sys, os, os.path, json, time, shutil, hashlib, logging, tempfile
 
 from utils import load_settings, write_settings
 from dns_update import do_dns_update, set_custom_dns_record
 
-STATE_FN = "key_rotation.json" # relative to STORAGE_ROOT/ssl
+ROTATION_DIRNAME = "ssl.expired"
+STATE_FN = "key_rotation.json"
+STATE_VERSION = 2
 
-# Waits in seconds. OLD_TTL_WAIT is just under a day so that, when driven by
-# the daily maintenance window (~24h apart), the next run happens after the
-# previous 1-day TTL (write_nsd_zone: p_defttl = "1d") has expired everywhere.
-# SHORT_TTL_WAIT covers the short TTL ("5m"); all waits are minimums, so the
-# daily-window granularity only ever makes them longer, which is safe.
-OLD_TTL_WAIT = 86300
-SHORT_TTL_WAIT = 300
+# Wait at least two applicable TTLs, measured after DNS publication completes.
+OLD_TTL_WAIT = 2 * 86400
+SHORT_TTL_WAIT = 2 * 300
 
 # If no stage has completed for this long, the rotation is considered stalled
 # (daily maintenance not running, or a stage failing repeatedly).
 STALL_AFTER = 2 * 86400
 
+def rotation_dir(env):
+	return os.path.join(env['STORAGE_ROOT'], ROTATION_DIRNAME)
+
+def ensure_rotation_dir(env):
+	# This directory is shared with tools/ssl_cleanup. Protect rotation keys
+	# even if that tool created the directory first with default permissions.
+	os.makedirs(rotation_dir(env), mode=0o700, exist_ok=True)
+	os.chmod(rotation_dir(env), 0o700)
+
 def state_file(env):
+	return os.path.join(rotation_dir(env), STATE_FN)
+
+def legacy_state_file(env):
 	return os.path.join(env['STORAGE_ROOT'], 'ssl', STATE_FN)
 
 def load_state(env):
 	try:
 		with open(state_file(env), encoding="utf-8") as f:
-			return json.load(f)
-	except:
+			state = json.load(f)
+	except FileNotFoundError:
+		if os.path.exists(legacy_state_file(env)):
+			raise RuntimeError(
+				"A legacy TLS rotation state exists at %s. Refusing to overwrite "
+				"key material; recover that rotation explicitly first." % legacy_state_file(env))
 		return None
+	if not isinstance(state, dict):
+		raise ValueError("TLS rotation state must be a JSON object")
+	return state
 
 def save_state(env, state):
+	ensure_rotation_dir(env)
 	fn = state_file(env)
 	tmp = fn + ".new"
 	with open(tmp, "w", encoding="utf-8") as f:
-		json.dump(state, f)
+		json.dump(state, f, sort_keys=True)
 	os.chmod(tmp, 0o600)
 	os.replace(tmp, fn)
 
 def clear_state(env):
+	for fn in (state_file(env), state_file(env) + ".new"):
+		try:
+			os.remove(fn)
+		except FileNotFoundError:
+			pass
+
+def _checkpoint(env, state, **updates):
+	state.update(updates)
+	state["updated"] = int(time.time())
+	state["last_error"] = None
+	save_state(env, state)
+
+def _live_key_path(env):
+	return os.path.join(env['STORAGE_ROOT'], 'ssl', 'ssl_private_key.pem')
+
+def _key_path(env, state, kind):
+	name = state.get("new_key_name" if kind == "new" else "backup_key_name")
+	if not name:
+		raise RuntimeError("Rotation state has no %s key filename" % kind)
+	return os.path.join(rotation_dir(env), name)
+
+def _read_key(fn):
+	with open(fn, "rb") as f:
+		return f.read()
+
+def _key_matches(fn, expected_tlsa):
 	try:
-		os.remove(state_file(env))
+		return tlsa_record_for_key(_read_key(fn)) == expected_tlsa
 	except FileNotFoundError:
-		pass
+		return False
 
 def rotation_status(env):
 	# Returns None if no rotation is in progress, else the state dict.
@@ -80,6 +124,13 @@ def tlsa_record_for_key(key_pem):
 	from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_private_key
 	key = load_pem_private_key(key_pem, password=None)
 	spki = key.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+	return "3 1 1 " + hashlib.sha256(spki).hexdigest()
+
+def tlsa_record_for_certificate(cert_fn):
+	from ssl_certificates import load_cert_chain, load_pem
+	from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+	cert = load_pem(load_cert_chain(cert_fn)[0])
+	spki = cert.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
 	return "3 1 1 " + hashlib.sha256(spki).hexdigest()
 
 def current_key_is_weak(env):
@@ -108,34 +159,141 @@ def start_rotation(env):
 		print("The current certificate key is not weak; nothing to do.")
 		return 1
 
+	config = load_settings(env)
+	previous_ttl = (config.get("dns") or {}).get("ttl", "default")
+	old_tlsa = tlsa_record_for_key(_read_key(_live_key_path(env)))
+
 	from cryptography.hazmat.primitives.asymmetric import ec
 	from cryptography.hazmat.primitives import serialization
 	key = ec.generate_private_key(ec.SECP384R1())
 	pem = key.private_bytes(serialization.Encoding.PEM,
 				serialization.PrivateFormat.TraditionalOpenSSL,
 				serialization.NoEncryption())
-	new_key_fn = os.path.join(env['STORAGE_ROOT'], 'ssl', 'new_private_key.pem')
+	new_tlsa = tlsa_record_for_key(pem)
+	started = int(time.time())
+	new_key_name = "key_rotation-%d-%s-new.pem" % (started, new_tlsa.split()[-1][:12])
+	backup_key_name = "key_rotation-%d-%s-old.pem" % (started, old_tlsa.split()[-1][:12])
+	ensure_rotation_dir(env)
+	new_key_fn = os.path.join(rotation_dir(env), new_key_name)
 	prev_umask = os.umask(0o77) # key file must not be world-readable
 	try:
-		with open(new_key_fn, "wb") as f:
+		with open(new_key_fn, "xb") as f:
 			f.write(pem)
 	finally:
 		os.umask(prev_umask)
 
 	save_state(env, {
+		"version": STATE_VERSION,
 		"stage": 1,
 		"not_before": 0, # stage 1 runs at the first maintenance window
-		"new_tlsa": tlsa_record_for_key(pem),
-		"started": int(time.time()),
-		"updated": int(time.time()),
+		"old_tlsa": old_tlsa,
+		"new_tlsa": new_tlsa,
+		"previous_ttl": previous_ttl,
+		"new_key_name": new_key_name,
+		"backup_key_name": backup_key_name,
+		"key_backed_up": False,
+		"key_installed": False,
+		"key_cleanup_started": False,
+		"started": started,
+		"updated": started,
+		"last_error": None,
 	})
 	print("TLS key rotation started. Stage 1 runs at the next maintenance window;"
 		" see 'management/tls_key_rotation.py status'.")
 	return 0
 
+def _copy_key_atomic(src, dst, expected_tlsa):
+	if os.path.exists(dst):
+		if not _key_matches(dst, expected_tlsa):
+			raise RuntimeError("Existing rotation backup does not match the old key: " + dst)
+		return
+	fd, tmp = tempfile.mkstemp(prefix=".key-rotation-", dir=os.path.dirname(dst))
+	try:
+		with os.fdopen(fd, "wb") as out, open(src, "rb") as inp:
+			shutil.copyfileobj(inp, out)
+		os.chmod(tmp, 0o600)
+		if tlsa_record_for_key(_read_key(tmp)) != expected_tlsa:
+			raise RuntimeError("Key backup verification failed for " + src)
+		try:
+			os.link(tmp, dst)
+		except FileExistsError:
+			if not _key_matches(dst, expected_tlsa):
+				raise RuntimeError("Existing rotation backup does not match the old key: " + dst)
+	finally:
+		try:
+			os.remove(tmp)
+		except FileNotFoundError:
+			pass
+
+def _backup_and_install_key(env, state):
+	live_fn = _live_key_path(env)
+	new_fn = _key_path(env, state, "new")
+	backup_fn = _key_path(env, state, "backup")
+
+	if not state.get("key_backed_up"):
+		if not os.path.exists(backup_fn) and not _key_matches(live_fn, state["old_tlsa"]):
+			raise RuntimeError("The old key is unavailable; refusing to overwrite recovery material")
+		_copy_key_atomic(live_fn, backup_fn, state["old_tlsa"])
+		_checkpoint(env, state, key_backed_up=True)
+	if not _key_matches(backup_fn, state["old_tlsa"]):
+		raise RuntimeError("The rotation backup is missing or does not match the old SPKI")
+
+	if not state.get("key_installed"):
+		if _key_matches(live_fn, state["new_tlsa"]):
+			# Crash recovery: the move completed before the previous checkpoint.
+			_checkpoint(env, state, key_installed=True)
+		else:
+			if not _key_matches(live_fn, state["old_tlsa"]):
+				raise RuntimeError("The installed key matches neither the old nor new SPKI")
+			if not _key_matches(new_fn, state["new_tlsa"]):
+				raise RuntimeError("The staged new key is missing or does not match the new SPKI")
+			os.replace(new_fn, live_fn)
+			os.chmod(live_fn, 0o600)
+			if not _key_matches(live_fn, state["new_tlsa"]):
+				raise RuntimeError("Installed key verification failed")
+			_checkpoint(env, state, key_installed=True)
+	if not _key_matches(live_fn, state["new_tlsa"]):
+		raise RuntimeError("The installed key does not match the new SPKI")
+
+def _verify_new_certificates(env, state):
+	from ssl_certificates import get_ssl_certificates, get_domain_ssl_files, check_certificate
+	from web_update import get_web_domains
+	domains = set(get_web_domains(env))
+	domains.add(env["PRIMARY_HOSTNAME"])
+	all_certs = get_ssl_certificates(env)
+	for domain in domains:
+		cert = get_domain_ssl_files(domain, all_certs, env,
+			allow_missing_cert=True, use_main_cert=False)
+		if not cert:
+			raise RuntimeError("No selected certificate for " + domain)
+		status = check_certificate(domain, cert["certificate"], cert["private-key"],
+			warn_if_expiring_soon=0)
+		if status[0] != "OK":
+			raise RuntimeError("Certificate verification failed for %s: %s" % (domain, status[0]))
+		if tlsa_record_for_certificate(cert["certificate"]) != state["new_tlsa"] \
+				or not _key_matches(cert["private-key"], state["new_tlsa"]):
+			raise RuntimeError("Selected certificate/key does not match the new SPKI for " + domain)
+
+def _cleanup_key_material(env, state):
+	new_fn = _key_path(env, state, "new")
+	backup_fn = _key_path(env, state, "backup")
+	if not state.get("key_cleanup_started"):
+		if not _key_matches(_live_key_path(env), state["new_tlsa"]):
+			raise RuntimeError("Refusing key cleanup before live-key verification")
+		if not _key_matches(backup_fn, state["old_tlsa"]):
+			raise RuntimeError("Refusing key cleanup because the old backup is unavailable")
+		if os.path.exists(new_fn) and not _key_matches(new_fn, state["new_tlsa"]):
+			raise RuntimeError("Refusing to remove an unrecognized staged key")
+		_checkpoint(env, state, key_cleanup_started=True)
+	for fn, expected in ((new_fn, state["new_tlsa"]), (backup_fn, state["old_tlsa"])):
+		if os.path.exists(fn):
+			if not _key_matches(fn, expected):
+				raise RuntimeError("Refusing to remove unrecognized key material: " + fn)
+			os.remove(fn)
+	clear_state(env)
+
 def run_stage(env, state):
 	stage = state["stage"]
-	now = int(time.time())
 
 	if stage == 1:
 		# Lower the DNS TTL so later changes propagate quickly, then wait out
@@ -144,7 +302,7 @@ def run_stage(env, state):
 		config.setdefault("dns", {})["ttl"] = "short"
 		write_settings(config, env)
 		do_dns_update(env, force=True)
-		state["not_before"] = now + OLD_TTL_WAIT
+		state["not_before"] = int(time.time()) + OLD_TTL_WAIT
 		state["stage"] = 2
 		logging.info("TLS key rotation stage 1/4: set dns.ttl=short and updated DNS")
 
@@ -153,42 +311,44 @@ def run_stage(env, state):
 		qname = "_25._tcp." + env["PRIMARY_HOSTNAME"]
 		set_custom_dns_record(qname, "TLSA", state["new_tlsa"], "add", env)
 		do_dns_update(env, force=True)
-		state["not_before"] = now + SHORT_TTL_WAIT
+		state["not_before"] = int(time.time()) + SHORT_TTL_WAIT
 		state["stage"] = 3
 		logging.info("TLS key rotation stage 2/4: added TLSA record for the new key")
 
 	elif stage == 3:
-		# Swap in the new key and provision certificates with it. The box's own
-		# TLSA record is republished from the new certificate by dns_update.
-		ssl_dir = os.path.join(env['STORAGE_ROOT'], 'ssl')
-		old_key_fn = os.path.join(ssl_dir, 'ssl_private_key.pem')
-		new_key_fn = os.path.join(ssl_dir, 'new_private_key.pem')
-		shutil.copy2(old_key_fn, old_key_fn + ".bak")
-		os.chmod(old_key_fn + ".bak", 0o600)
-		shutil.move(new_key_fn, old_key_fn)
+		# Keep recovery material outside certificate discovery and checkpoint
+		# both sides of the key move so a retry cannot destroy the old backup.
+		_backup_and_install_key(env, state)
 		from ssl_certificates import provision_certificates
-		provision_certificates(env, limit_domains=None)
+		results = provision_certificates(env, limit_domains=None)
+		errors = [r for r in results if isinstance(r, dict) and r.get("result") == "error"]
+		if errors:
+			raise RuntimeError("Certificate provisioning failed: " + "; ".join(
+				", ".join(r.get("domains", [])) for r in errors))
+		_verify_new_certificates(env, state)
 		do_dns_update(env, force=True)
-		state["not_before"] = now + SHORT_TTL_WAIT
+		state["not_before"] = int(time.time()) + SHORT_TTL_WAIT
 		state["stage"] = 4
 		logging.info("TLS key rotation stage 3/4: swapped in the new key and provisioned certificates")
 
 	elif stage == 4:
-		# Remove the extra TLSA record and restore the default TTL.
+		# Remove the extra TLSA record and restore the administrator's TTL.
 		qname = "_25._tcp." + env["PRIMARY_HOSTNAME"]
 		set_custom_dns_record(qname, "TLSA", state["new_tlsa"], "remove", env)
 		config = load_settings(env)
-		config.setdefault("dns", {})["ttl"] = "default"
+		config.setdefault("dns", {})["ttl"] = state.get("previous_ttl", "default")
 		write_settings(config, env)
 		do_dns_update(env, force=True)
-		clear_state(env)
-		logging.info("TLS key rotation stage 4/4: removed extra TLSA record, restored default TTL. Done.")
+		_verify_new_certificates(env, state)
+		_cleanup_key_material(env, state)
+		logging.info("TLS key rotation stage 4/4: removed extra TLSA record, restored TTL. Done.")
 		return
 
 	else:
 		raise ValueError(f"Unknown rotation stage {stage}")
 
-	state["updated"] = now
+	state["updated"] = int(time.time())
+	state["last_error"] = None
 	save_state(env, state)
 
 def advance_rotation(env):
@@ -203,7 +363,13 @@ def advance_rotation(env):
 	if stalled:
 		logging.warning(f"TLS key rotation appears stalled: no stage completed in the last"
 			f" {stalled / 86400:.1f} days. Trying the next stage now; check earlier errors.")
-	run_stage(env, state)
+	try:
+		run_stage(env, state)
+	except Exception as e:
+		state["last_error"] = f"{type(e).__name__}: {e}"
+		state["last_error_at"] = int(time.time())
+		save_state(env, state)
+		raise
 
 def print_status(env):
 	state = load_state(env)
@@ -219,6 +385,8 @@ def print_status(env):
 	else:
 		print("Next stage is due now and will run at the next maintenance window.")
 	print(f"New TLSA record: {state.get('new_tlsa', '')}")
+	if state.get("last_error"):
+		print(f"Last error: {state['last_error']}")
 
 if __name__ == "__main__":
 	from utils import load_environment
