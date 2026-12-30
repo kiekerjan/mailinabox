@@ -423,6 +423,9 @@ def build_zone(domain, domain_properties, additional_records, env, is_zone=True)
 			if not has_rec(qname, "MX"):
 				records.append((qname, "MX", '0 .', "Recommended. Prevents use of this domain name for incoming mail."))
 
+	# Coalesce identical records before sorting and writing the zone.
+	records = list({(r[0], r[1], r[2]): r for r in records}.values())
+
 	# Sort the records. The None records *must* go first in the nsd zone file. Otherwise it doesn't matter.
 	records.sort(key = lambda rec : list(reversed(rec[0].split(".")) if rec[0] is not None else ""))
 
@@ -946,8 +949,8 @@ def get_custom_dns_config(env, only_real_records=False):
 	try:
 		with open(os.path.join(env['STORAGE_ROOT'], 'dns/custom.yaml'), encoding="utf-8") as f:
 			custom_dns = rtyaml.load(f)
-		if not isinstance(custom_dns, dict): raise ValueError # caught below
-	except:
+		if not isinstance(custom_dns, dict): raise ValueError
+	except FileNotFoundError:
 		return [ ]
 
 	for qname, value in custom_dns.items():

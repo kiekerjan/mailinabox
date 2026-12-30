@@ -379,7 +379,7 @@ def provision_certificates(env, limit_domains):
 						"--config-dir", account_path,
 						#"--staging",
 					], stderr=subprocess.STDOUT).decode("utf8")
-					install_cert_copy_file(cert_file, env)
+					ret[-1]["certificate"] = install_cert_copy_file(cert_file, env)
 
 			ret[-1]["log"].append(certbotret)
 			ret[-1]["result"] = "installed"
@@ -505,6 +505,7 @@ def install_cert_copy_file(fn, env):
 	# Install the certificate.
 	os.makedirs(os.path.dirname(ssl_certificate), exist_ok=True)
 	shutil.move(fn, ssl_certificate)
+	return ssl_certificate
 
 
 def post_install_func(env):
@@ -512,7 +513,7 @@ def post_install_func(env):
 
 	# Get the certificate to use for PRIMARY_HOSTNAME.
 	ssl_certificates = get_ssl_certificates(env)
-	cert = get_domain_ssl_files(env['PRIMARY_HOSTNAME'], ssl_certificates, env, use_main_cert=False)
+	cert = get_domain_ssl_files(env['PRIMARY_HOSTNAME'], ssl_certificates, env, use_main_cert=False, allow_missing_cert=True)
 	if not cert:
 		# Ruh-row, we don't have any certificate usable
 		# for the primary hostname.

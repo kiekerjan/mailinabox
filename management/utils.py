@@ -37,9 +37,9 @@ def load_settings(env):
     try:
         with open(fn, encoding="utf-8") as f:
             config = rtyaml.load(f)
-        if not isinstance(config, dict): raise ValueError # caught below
+        if not isinstance(config, dict): raise ValueError
         return config
-    except:
+    except FileNotFoundError:
         return { }
 
 # UTILITIES
