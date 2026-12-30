@@ -25,7 +25,7 @@ def get_ssl_certificates(env):
 		if not os.path.exists(ssl_root):
 			return
 		for fn in os.listdir(ssl_root):
-			if fn == 'ssl_certificate.pem':
+			if fn.lower() == 'ssl_certificate.pem':
 				# This is always a symbolic link
 				# to the certificate to use for
 				# PRIMARY_HOSTNAME. Don't let it
@@ -34,6 +34,9 @@ def get_ssl_certificates(env):
 				# to itself --- we want to find
 				# the cert that it should be a
 				# symlink to.
+				continue
+			if fn.lower().endswith("bak"):
+				# Ignore backup files
 				continue
 			fn = os.path.join(ssl_root, fn)
 			if os.path.isfile(fn):
